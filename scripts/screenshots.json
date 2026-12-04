@@ -1,0 +1,56 @@
+{
+  "$comment": "Screenshots of the console for opngw-docs, taken from the composed blocks of ui.opngw.com (real console UI, mock data). Run `pnpm screenshots`; see scripts/screenshots.ts. `selector` crops to an element, `clip` to a rectangle of the viewport; `pending` entries have no block yet and are skipped.",
+  "base": "http://localhost:3010",
+  "viewport": { "width": 1440, "height": 900 },
+  "scale": 2,
+  "shots": [
+    {
+      "area": "get-started",
+      "name": "console-overview",
+      "url": "/blocks/console-shell/embed",
+      "selector": "[data-slot=sidebar-wrapper]"
+    },
+    {
+      "area": "developers",
+      "name": "applications-list",
+      "url": "/blocks/list-page/embed",
+      "selector": "[data-slot=sidebar-inset] > main"
+    },
+    {
+      "area": "developers",
+      "name": "application-overview",
+      "url": "/blocks/app-overview/embed",
+      "selector": "section[data-slot=collapsible]:has([data-slot=binding-list])"
+    },
+    {
+      "area": "developers",
+      "name": "create-application",
+      "url": "/blocks/create-flow/embed",
+      "clip": { "x": 0, "y": 0, "width": 1440, "height": 480 }
+    },
+    {
+      "area": "administrators",
+      "name": "traffic-log",
+      "url": "/blocks/log-explorer/embed",
+      "selector": "[data-slot=log-explorer]"
+    },
+    {
+      "area": "developers",
+      "name": "storage-buckets",
+      "url": "/blocks/storage/embed",
+      "pending": "no storage and databases block on ui.opngw.com yet"
+    },
+    {
+      "area": "administrators",
+      "name": "settings-members",
+      "url": "/blocks/members/embed",
+      "pending": "no settings and members block on ui.opngw.com yet"
+    },
+    {
+      "area": "developers",
+      "name": "cli-device-approval",
+      "url": "/blocks/device-approval/embed",
+      "pending": "no CLI device approval block on ui.opngw.com yet"
+    }
+  ]
+}

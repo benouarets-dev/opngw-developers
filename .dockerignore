@@ -1,0 +1,7 @@
+node_modules
+.next
+.next-*
+out
+.git
+.docs/.git
+*.log

@@ -1,0 +1,125 @@
+# Builds developers.opngw.com from opngw-docs and deploys it when deploy secrets are configured.
+#
+# Triggers: a push to main, by hand, and `repository_dispatch` of type `docs-updated`, which
+# opngw-docs sends on every push to its main branch with client_payload { ref, sha }.
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      docs_ref:
+        description: Ref (branch, tag or SHA) of opngw-docs to build
+        required: false
+        default: main
+  repository_dispatch:
+    types: [docs-updated]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # sha wins over ref so the build is exactly the pushed docs commit.
+  OPNGW_DOCS_REF: ${{ github.event.client_payload.sha || github.event.client_payload.ref || github.event.inputs.docs_ref || 'main' }}
+  OPNGW_DOCS_DIR: .docs
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_sha: ${{ steps.docs.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone opngw-docs at the ref
+        id: docs
+        run: |
+          scripts/fetch-docs.sh
+          echo "sha=$(git -C .docs rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Format, lint, typecheck
+        run: |
+          pnpm exec prettier --check "**/*.{ts,tsx,mjs}"
+          pnpm lint
+          pnpm typecheck
+      - name: Build the static export
+        run: pnpm build
+      - name: Check links
+        run: node scripts/check-links.mjs out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: out/
+          retention-days: 7
+
+  deploy:
+    needs: build
+    # Deploy from main only (pushes, dispatches and manual runs on main).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/opngw-developers
+      OPNGW_URL: ${{ secrets.OPNGW_URL }}
+      OPNGW_TOKEN: ${{ secrets.OPNGW_TOKEN }}
+      OPNGW_APP: ${{ vars.OPNGW_APP || 'opngw-developers' }}
+      PUBLISH_IMAGE: ${{ vars.PUBLISH_IMAGE }}
+    steps:
+      - name: Deploy configured?
+        id: guard
+        run: |
+          if [ "$PUBLISH_IMAGE" = "true" ] || { [ -n "$OPNGW_URL" ] && [ -n "$OPNGW_TOKEN" ]; }; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No PUBLISH_IMAGE variable and no OPNGW_URL/OPNGW_TOKEN secrets: deploy skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.enabled == 'true'
+      - name: Clone opngw-docs at the built commit
+        if: steps.guard.outputs.enabled == 'true'
+        env:
+          OPNGW_DOCS_REF: ${{ needs.build.outputs.docs_sha }}
+        run: scripts/fetch-docs.sh
+      - uses: docker/setup-buildx-action@v3
+        if: steps.guard.outputs.enabled == 'true'
+      - uses: docker/login-action@v3
+        if: steps.guard.outputs.enabled == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image
+        id: image
+        if: steps.guard.outputs.enabled == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-contexts: docs=.docs
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            com.opngw.docs-sha=${{ needs.build.outputs.docs_sha }}
+      - name: Deploy on opngw
+        if: steps.guard.outputs.enabled == 'true' && env.OPNGW_URL != '' && env.OPNGW_TOKEN != ''
+        run: |
+          # Every opngw installation serves the CLI installer at /cli/install of its console.
+          curl -fsSL "$OPNGW_URL/cli/install" | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          # The CLI reads OPNGW_URL and OPNGW_TOKEN (a management token with config:deploy).
+          opngw app deploy "$OPNGW_APP" --environment production \
+            --image "web=${IMAGE}@${{ steps.image.outputs.digest }}" --wait

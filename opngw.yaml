@@ -1,0 +1,22 @@
+# developers.opngw.com hosted on opngw (application manifest, format version 1; guide:
+# https://developers.opngw.com/developers/applications/manifest).
+# One static site: the Dockerfile builds the export of opngw-docs and serves it with nginx.
+version: 1
+name: opngw-developers
+
+components:
+  web:
+    kind: application
+    build:
+      context: .
+      dockerfile: Dockerfile
+    port: 8080
+    health: { path: /healthz }
+    resources: { cpu: 100m, memory: 64Mi }
+    routes:
+      - host: developers.opngw.com
+        access: { public: true }
+        rate_limits:
+          - { key: ip, requests: 300, window_seconds: 60 }
+
+# Without an environments section the application has production, deployed from the default branch.

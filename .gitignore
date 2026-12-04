@@ -1,0 +1,126 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# --- added by devclean: OS files ---
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+*~
+.fuse_hidden*
+.nfs*
+
+# --- added by devclean: Editors and IDEs ---
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*.sublime-workspace
+.history/
+.fleet/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# --- added by devclean: Secrets and local config ---
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+.secrets/
+
+# --- added by devclean: Logs and temp files ---
+*.log
+*.tmp
+*.bak
+*.pid
+*.seed
+*.pid.lock
+
+# --- added by devclean: Node.js ---
+.pnpm-store/
+.npm/
+.pnpm-debug.log*
+lerna-debug.log*
+dist/
+.nuxt/
+.output/
+.svelte-kit/
+.astro/
+.turbo/
+.parcel-cache/
+.vite/
+.netlify/
+.wrangler/
+.expo/
+web-build/
+storybook-static/
+.nyc_output/
+.eslintcache
+.stylelintcache
+.cache/
+
+# --- added by devclean: Docker and local data ---
+docker-compose.override.yml
+.docker-data/
+
+# --- opngw-developers ---
+/.next-*/
+# CI checkout of the content repository (scripts/fetch-docs.sh)
+/.docs/

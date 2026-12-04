@@ -1,0 +1,68 @@
+import {
+  ArrowRightIcon,
+  BookOpenIcon,
+  CodeIcon,
+  RocketIcon,
+  ServerIcon,
+  ShieldCheckIcon,
+  type LucideIcon,
+} from "lucide-react"
+import Link from "next/link"
+
+import { getContent } from "@/lib/content"
+
+const ICONS: Record<string, LucideIcon> = {
+  "get-started": RocketIcon,
+  developers: CodeIcon,
+  administrators: ShieldCheckIcon,
+  "self-hosting": ServerIcon,
+  reference: BookOpenIcon,
+}
+
+export default function Home() {
+  const { areas } = getContent()
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 py-14 md:px-6 md:py-20">
+      <header className="flex max-w-2xl flex-col gap-4">
+        <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">
+          developers.opngw.com
+        </p>
+        <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
+          opngw documentation
+        </h1>
+        <p className="text-lg text-pretty text-muted-foreground">
+          Put your APIs and applications behind one gateway and deploy them from
+          a repository, on opngw.com or on your own servers. Pick where you want
+          to start.
+        </p>
+      </header>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {areas.map((area) => {
+          const Icon = ICONS[area.slug] ?? BookOpenIcon
+          return (
+            <li key={area.slug}>
+              <Link
+                href={area.href}
+                className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="flex size-9 items-center justify-center rounded-lg border bg-background">
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  {area.name}
+                  <ArrowRightIcon
+                    aria-hidden
+                    className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
+                  />
+                </span>
+                <span className="text-sm text-pretty text-muted-foreground">
+                  {area.description}
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </main>
+  )
+}
