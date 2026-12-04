@@ -25,6 +25,7 @@ import { docsDir, routeOf, type Page } from "./content"
 import { sourceUrl } from "./site"
 import { imageFigure } from "./images"
 import { renderDiagram } from "./mermaid"
+import { isLanguageGroup, languageLabel } from "./languages"
 import { convertCommands, PACKAGE_MANAGERS } from "./package-managers"
 
 export interface Heading {
@@ -100,7 +101,8 @@ function remarkCallouts() {
 }
 
 /**
- * Adjacent code blocks that each carry `tab="Label"` become one `<code-tabs>` group, and a
+ * Adjacent code blocks that each carry `tab="Label"` become one `<code-tabs>` group, adjacent
+ * blocks flagged `example` become language tabs labelled by their language, and a
  * ```` ```sh npm ```` block becomes pnpm / npm / yarn / bun tabs with converted commands.
  */
 function remarkCodeTabs() {
@@ -131,6 +133,21 @@ function remarkCodeTabs() {
               "package-manager"
             )
           )
+        } else if (child.type === "code" && isExample(child)) {
+          const group: Code[] = [child]
+          while (
+            children[i + 1]?.type === "code" &&
+            isExample(children[i + 1] as Code)
+          ) {
+            group.push(children[++i] as Code)
+          }
+          out.push(
+            tabsNode(
+              group,
+              group.map((c) => parseMeta(c.meta).tab ?? languageLabel(c.lang)),
+              "language"
+            )
+          )
         } else if (child.type === "code" && parseMeta(child.meta).tab) {
           const group: Code[] = [child]
           while (
@@ -139,11 +156,12 @@ function remarkCodeTabs() {
           ) {
             group.push(children[++i] as Code)
           }
+          const labels = group.map((c) => parseMeta(c.meta).tab)
           out.push(
             tabsNode(
               group,
-              group.map((c) => parseMeta(c.meta).tab),
-              "code"
+              labels,
+              isLanguageGroup(labels) ? "language" : "code"
             )
           )
         } else {
@@ -153,6 +171,10 @@ function remarkCodeTabs() {
       ;(node as { children: RootContent[] }).children = out
     })
   }
+}
+
+function isExample(code: Code): boolean {
+  return metaFlags(code.meta).includes("example")
 }
 
 function tabsNode(

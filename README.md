@@ -107,7 +107,13 @@ must resolve) and `gitleaks git`, then removes `.next-check/`.
 - **Code**: a fence's language picks the Shiki grammar (`sh` = bash; unknown ones render plain).
   Info string options:
   - `title="opngw.yaml"`: file name in the block's header.
-  - `tab="Label"`: adjacent blocks that all carry `tab=` become one tab group.
+  - `tab="Label"`: adjacent blocks that all carry `tab=` become one tab group. When every label
+    names a language (TypeScript, Go, Python, Rust, …) the group is a language group.
+  - `example`: adjacent blocks flagged `example` (```` ```ts example ````, ```` ```go example ````)
+    are one example in several languages and render as language tabs labelled by the block's
+    language (`ts` → TypeScript, `go` → Go, `py` → Python, `rs` → Rust). The reader's language is
+    shared by every language group on every page (and both sites) and remembered, like the package
+    manager. Write every example in every language the product supports.
   - `sh npm` (also `bash npm`, `shell npm`): npm-style commands, one per line, render as
     **pnpm | npm | yarn | bun** tabs; the reader's choice is remembered site-wide. Converted:
     `npm install <pkg>` / `npm i` / `pnpm add` / `yarn add` / `bun add` (with `-D`, `-g`),
