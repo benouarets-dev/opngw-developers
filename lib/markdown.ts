@@ -21,7 +21,8 @@ import { bundledLanguages, createHighlighter, type Highlighter } from "shiki"
 import { unified } from "unified"
 import { SKIP, visit } from "unist-util-visit"
 
-import { DOCS_REPO, docsDir, routeOf, type Page } from "./content"
+import { docsDir, routeOf, type Page } from "./content"
+import { sourceUrl } from "./site"
 import { imageFigure } from "./images"
 import { renderDiagram } from "./mermaid"
 import { convertCommands, PACKAGE_MANAGERS } from "./package-managers"
@@ -189,7 +190,11 @@ export function rewriteHref(url: string, file: string): string {
   const resolved = path.posix.normalize(
     path.posix.join(path.posix.dirname(file), target)
   )
-  if (resolved.startsWith("..")) return url
+  if (resolved.startsWith("..")) {
+    // Above the content folder: another file of the same repository (Strata's docs/ folder).
+    const source = sourceUrl(resolved)
+    return source ? `${source}${hash ? `#${hash}` : ""}` : url
+  }
   const anchor = hash ? `#${hash}` : ""
   if (resolved.endsWith(".md")) return `/${routeOf(resolved)}${anchor}`
   const abs = path.join(docsDir(), resolved)
@@ -200,7 +205,7 @@ export function rewriteHref(url: string, file: string): string {
     const route = resolved.replace(/\/$/, "").replace(/^\.$/, "")
     return `/${route}${anchor}`
   }
-  return `${DOCS_REPO}/blob/main/${resolved}${anchor}`
+  return `${sourceUrl(resolved)}${anchor}`
 }
 
 function splitHash(url: string): [string, string | undefined] {

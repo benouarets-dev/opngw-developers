@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer"
 import { SiteHeader } from "@/components/site/site-header"
 import { ThemeProvider } from "@/components/site/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { site } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 import "./globals.css"
@@ -13,10 +14,17 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://developers.opngw.com"),
-  title: { default: "opngw documentation", template: "%s – opngw docs" },
-  description:
-    "Documentation of opngw: build and deploy applications, run tenants and operate the gateway.",
+  metadataBase: new URL(site.baseUrl),
+  title: { default: site.title, template: `%s – ${site.titleSuffix}` },
+  description: site.description,
+  openGraph: {
+    type: "website",
+    siteName: site.title,
+    title: site.title,
+    description: site.description,
+    url: "/",
+    locale: "en_US",
+  },
   icons: {
     icon: [
       {

@@ -1,9 +1,24 @@
 # opngw-developers
 
-The website [developers.opngw.com](https://developers.opngw.com): the documentation of
-[opngw](https://github.com/benouarets-dev/opngw), rendered from the Markdown content repository
-[opngw-docs](https://github.com/benouarets-dev/opngw-docs). This repository holds only the site;
-every page, sidebar and the area list come from opngw-docs (its README is the content contract).
+The websites [developers.opngw.com](https://developers.opngw.com), the documentation of
+[opngw](https://github.com/benouarets-dev/opngw) rendered from the Markdown content repository
+[opngw-docs](https://github.com/benouarets-dev/opngw-docs), and
+[strata.opngw.com](https://strata.opngw.com), the documentation of the ORM
+[Strata](https://github.com/benouarets-dev/opngw-strata) rendered from that repository's `docs/`
+folder. This repository holds only the site engine; every page, sidebar and the area list come
+from the content (the README of opngw-docs is the content contract, for both sites).
+
+## Sites
+
+One build serves one site, chosen with `OPNGW_SITE` at build time (default `developers`). Everything
+that differs lives in [`lib/site.ts`](lib/site.ts): name and wordmark, title, description, base URL
+(sitemap, Open Graph), the GitHub repository for the header button and "Edit this page" links, the
+links to the sibling site in the header and on the home page, and the footer.
+
+| `OPNGW_SITE` | Host | Content | Default `OPNGW_DOCS_DIR` |
+| --- | --- | --- | --- |
+| `developers` | developers.opngw.com | `benouarets-dev/opngw-docs`, repository root | `../opngw-docs` |
+| `strata` | strata.opngw.com | `benouarets-dev/opngw-strata`, folder `docs/` | `../opngw-strata/docs` |
 
 Next.js 16 (App Router, static export), Tailwind 4, shadcn/ui (`base-nova`) with the look of
 ui.opngw.com, Geist, next-themes. Markdown goes through unified at build time: remark-gfm,
@@ -20,11 +35,22 @@ scripts/check.sh         # all gates (below)
 
 Edits in `../opngw-docs` show on reload in dev; nothing is cached across requests there.
 
+strata.opngw.com runs next to it on its own port and its own dist directory (`.next-strata`), so
+the developers dev server on :3011 is never touched:
+
+```sh
+git clone https://github.com/benouarets-dev/opngw-strata ../opngw-strata   # once
+pnpm dev:strata          # http://localhost:3012 from ../opngw-strata/docs (PORT, OPNGW_DOCS_DIR)
+OPNGW_SITE=strata scripts/check.sh   # gates for the strata build (into .next-check-strata)
+```
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OPNGW_DOCS_DIR` | `../opngw-docs` | Content directory (relative to this repo or absolute) |
+| `OPNGW_SITE` | `developers` | Site to build: `developers` or `strata` (`lib/site.ts`) |
+| `OPNGW_DOCS_DIR` | per site | Content directory (relative to this repo or absolute) |
 | `OPNGW_DOCS_REF` | `main` | Ref `scripts/fetch-docs.sh` clones (branch, tag or SHA) |
-| `OPNGW_DOCS_REPO` | `https://github.com/benouarets-dev/opngw-docs.git` | Clone URL for `fetch-docs.sh` |
+| `OPNGW_DOCS_REPO` | per site | Clone URL for `fetch-docs.sh` (opngw-docs or opngw-strata) |
+| `OPNGW_DOCS_SUBDIR` | per site | Content folder inside the cloned repository (none or `docs`) |
 | `OPNGW_DOCS_LENIENT` | unset | `1`: content errors (missing `toc.yml` targets, bad front matter) only warn in builds |
 | `NEXT_DIST_DIR` | unset | Build into this directory instead of `.next`/`out` (used by `check.sh`) |
 
@@ -49,10 +75,13 @@ opngw-docs. `PLAYWRIGHT_CHANNEL=chromium` uses Playwright's own Chromium instead
 ```sh
 pnpm build               # static export to out/ from $OPNGW_DOCS_DIR
 node scripts/check-links.mjs out
+
+OPNGW_SITE=strata OPNGW_DOCS_DIR=../opngw-strata/docs pnpm build   # strata.opngw.com
+OPNGW_SITE=strata scripts/fetch-docs.sh                             # or clone opngw-strata's docs/ to .docs
 ```
 
 `out/` is plain files: `/developers/cli` is `developers/cli.html`, the search index is
-`search.json`, the 404 page `404.html`. Any static server works with `try_files $uri $uri.html`.
+`search.json`, the 404 page `404.html`, plus `sitemap.xml` and `robots.txt`. Any static server works with `try_files $uri $uri.html`.
 
 In a production build a content error fails the build: a `toc.yml` entry pointing to a missing
 page, an area folder that doesn't exist, a page without front matter. In dev they are warnings.
@@ -128,18 +157,32 @@ With `OPNGW_URL` and `OPNGW_TOKEN` the job also pushes the image and deploys it 
 The image must be pullable by the runners (public package or registry credentials on opngw).
 opngw-docs needs a token that may dispatch to this repository (its own secret, see its README).
 
+The workflow builds and deploys developers.opngw.com (`web`) only. strata.opngw.com (`strata`) is
+built by opngw from `opngw.yaml` with its build args; a rebuild on pushes to opngw-strata's `docs/`
+needs the same `repository_dispatch` from that repository and a strata job here (not yet wired).
+
 ## Container and hosting on opngw
 
 ```sh
 docker build --build-context docs=../opngw-docs -t opngw-developers .   # local content
-docker build --build-arg OPNGW_DOCS_REF=main -t opngw-developers .     # cloned content
+docker build --build-arg DOCS_REF=main -t opngw-developers .           # cloned content
 docker run --rm -p 8080:8080 opngw-developers
+
+docker build --build-arg SITE=strata --build-context docs=../opngw-strata/docs -t opngw-strata-docs .
+docker build --build-arg SITE=strata -t opngw-strata-docs .            # clones opngw-strata, docs/
 ```
 
+Build args: `SITE` (`developers` | `strata`), `DOCS_REF` (default `main`), `DOCS_REPO` (empty: the
+site's repository), `DOCS_SUBDIR` (unset: the site's folder, `docs` for strata). They carry no
+`OPNGW_` prefix because opngw manifests reserve it. A `docs` build context is used when it holds a
+`toc.yml` at its root, or at `DOCS_SUBDIR` (a repository root with `--build-arg DOCS_SUBDIR=docs`).
+
 The image is nginx-unprivileged on port 8080 serving `out/` (`/healthz` answers `ok`).
-`opngw.yaml` is the application manifest for hosting the site on opngw (one public `application`
-component built from the Dockerfile, route `developers.opngw.com`); check it with
-`opngw app validate`. Nothing here creates DNS records.
+`opngw.yaml` is the application manifest for hosting both sites on opngw: two public `application`
+components built from the same Dockerfile, `web` (route `developers.opngw.com`) and `strata`
+(`build.args` `SITE: strata` and the opngw-strata repository, route `strata.opngw.com`), with the
+same health check and rate limit; check it with `opngw app validate`. Nothing here creates DNS
+records.
 
 ## License
 

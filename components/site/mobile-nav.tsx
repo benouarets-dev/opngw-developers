@@ -1,6 +1,6 @@
 "use client"
 
-import { MenuIcon } from "lucide-react"
+import { ArrowUpRightIcon, MenuIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
@@ -13,14 +13,26 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import type { HeaderLink, Site } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 import { Mark } from "./mark"
 import { DocsNav } from "./docs-nav"
 import type { NavArea } from "./nav-types"
 
-/** Navigation on small screens: the areas and the sidebar of the current one, in a sheet. */
-export function MobileNav({ areas }: { areas: NavArea[] }) {
+/**
+ * Navigation on small screens: the areas, the links to related sites and the sidebar of the
+ * current area, in a sheet.
+ */
+export function MobileNav({
+  areas,
+  wordmark,
+  links,
+}: {
+  areas: NavArea[]
+  wordmark: Site["wordmark"]
+  links: HeaderLink[]
+}) {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
   const current = areas.find(
@@ -46,7 +58,9 @@ export function MobileNav({ areas }: { areas: NavArea[] }) {
           <SheetTitle>
             <Link href="/" onClick={close} className="flex items-center gap-2">
               <Mark />
-              <span className="font-semibold">opngw docs</span>
+              <span className="font-semibold">
+                {wordmark.strong} {wordmark.muted}
+              </span>
             </Link>
           </SheetTitle>
         </SheetHeader>
@@ -67,6 +81,21 @@ export function MobileNav({ areas }: { areas: NavArea[] }) {
                 >
                   {area.name}
                 </Link>
+              </li>
+            ))}
+            {links.map((link) => (
+              <li key={link.href}>
+                <a
+                  href={link.href}
+                  onClick={close}
+                  className="flex h-8 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-accent"
+                >
+                  {link.label}
+                  <ArrowUpRightIcon
+                    aria-hidden
+                    className="size-3.5 text-muted-foreground"
+                  />
+                </a>
               </li>
             ))}
           </ul>

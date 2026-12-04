@@ -1,5 +1,6 @@
 // The content model: areas, sidebars and pages read from the Markdown content repository
-// (opngw-docs). Its contract is the README of that repository.
+// (opngw-docs, or the docs/ folder of Strata; see lib/site.ts). Its contract is the README of
+// opngw-docs.
 //
 // In production builds the files are read once per process. In `next dev` they are read on every
 // request, so edits in ../opngw-docs show on reload.
@@ -8,7 +9,8 @@ import path from "node:path"
 import { cache } from "react"
 import { parse as parseYaml } from "yaml"
 
-export const DOCS_REPO = "https://github.com/benouarets-dev/opngw-docs"
+import { defaultDocsDir } from "./site"
+
 export const AUDIENCES = ["developers", "administrators", "operators"] as const
 export type Audience = (typeof AUDIENCES)[number]
 
@@ -50,12 +52,10 @@ export interface Content {
   pages: Map<string, Page>
 }
 
-/** Absolute path of the content repository (`OPNGW_DOCS_DIR`, default `../opngw-docs`). */
+/** Absolute path of the content (`OPNGW_DOCS_DIR`, default per site, e.g. `../opngw-docs`). */
 export function docsDir(): string {
-  return path.resolve(
-    /* turbopackIgnore: true */ process.cwd(),
-    process.env.OPNGW_DOCS_DIR || "../opngw-docs"
-  )
+  const cwd = /* turbopackIgnore: true */ process.cwd()
+  return path.resolve(cwd, process.env.OPNGW_DOCS_DIR || defaultDocsDir(cwd))
 }
 
 const isProduction = process.env.NODE_ENV === "production"
@@ -266,10 +266,6 @@ export function groupsOf(
     }
   }
   return undefined
-}
-
-export function editUrl(file: string): string {
-  return `${DOCS_REPO}/edit/main/${file}`
 }
 
 /** A labelled block of the sidebar. */

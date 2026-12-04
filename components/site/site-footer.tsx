@@ -1,20 +1,22 @@
-import { DOCS_REPO } from "@/lib/content"
+import { site } from "@/lib/site"
 
 export function SiteFooter() {
+  const { about, contentLicense, projectLicense } = site.footer
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-screen-2xl flex-col gap-1 px-4 py-6 text-sm text-muted-foreground md:flex-row md:justify-between md:px-6">
         <p>
-          Documentation of{" "}
+          {about.text}{" "}
           <a
-            href="https://opngw.com"
+            href={about.href}
             className="font-medium underline-offset-4 hover:underline"
           >
-            opngw
+            {about.label}
           </a>
-          , licensed under CC BY 4.0. The source is on{" "}
+          {contentLicense ? `, licensed under ${contentLicense}` : ""}. The
+          source is on{" "}
           <a
-            href={DOCS_REPO}
+            href={site.contentRepo}
             className="font-medium underline-offset-4 hover:underline"
           >
             GitHub
@@ -23,10 +25,10 @@ export function SiteFooter() {
         </p>
         <p>
           <a
-            href="https://github.com/benouarets-dev/opngw"
+            href={projectLicense.href}
             className="underline-offset-4 hover:underline"
           >
-            opngw is AGPL-3.0-only
+            {projectLicense.label}
           </a>
         </p>
       </div>

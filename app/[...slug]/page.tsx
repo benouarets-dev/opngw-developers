@@ -10,7 +10,6 @@ import { Pager } from "@/components/site/pager"
 import { Badge } from "@/components/ui/badge"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import {
-  editUrl,
   flattenToc,
   getArea,
   getContent,
@@ -19,6 +18,7 @@ import {
   sectionsOf,
 } from "@/lib/content"
 import { getRenderedPage } from "@/lib/markdown"
+import { editUrl, site } from "@/lib/site"
 
 type Props = { params: Promise<{ slug: string[] }> }
 
@@ -41,6 +41,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: page.meta.title,
     description: page.meta.description,
     keywords: page.meta.tags,
+    openGraph: {
+      type: "article",
+      siteName: site.title,
+      title: page.meta.title,
+      description: page.meta.description,
+      url: `/${page.route}`,
+      locale: "en_US",
+    },
   }
 }
 

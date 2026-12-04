@@ -1,6 +1,7 @@
-# developers.opngw.com hosted on opngw (application manifest, format version 1; guide:
-# https://developers.opngw.com/developers/applications/manifest).
-# One static site: the Dockerfile builds the export of opngw-docs and serves it with nginx.
+# developers.opngw.com and strata.opngw.com hosted on opngw (application manifest, format
+# version 1; guide: https://developers.opngw.com/developers/applications/manifest).
+# Two static sites from one Dockerfile: `web` builds the export of opngw-docs, `strata` the export
+# of the docs/ folder of opngw-strata (the build arg SITE picks the site, lib/site.ts); nginx serves both.
 version: 1
 name: opngw-developers
 
@@ -15,6 +16,25 @@ components:
     resources: { cpu: 100m, memory: 64Mi }
     routes:
       - host: developers.opngw.com
+        access: { public: true }
+        rate_limits:
+          - { key: ip, requests: 300, window_seconds: 60 }
+
+  strata:
+    kind: application
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SITE: strata
+        DOCS_REPO: https://github.com/benouarets-dev/opngw-strata.git
+        DOCS_SUBDIR: docs
+        DOCS_REF: main
+    port: 8080
+    health: { path: /healthz }
+    resources: { cpu: 100m, memory: 64Mi }
+    routes:
+      - host: strata.opngw.com
         access: { public: true }
         rate_limits:
           - { key: ip, requests: 300, window_seconds: 60 }
