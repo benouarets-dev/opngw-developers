@@ -388,6 +388,29 @@ function rehypeImages(options: { file: string }) {
   }
 }
 
+/**
+ * An explicit anchor on a line of its own (`<a id="code"></a>`, e.g. one per diagnostic code in
+ * reference/wrangler.md) becomes an empty span with that id; other raw HTML stays dropped.
+ */
+function remarkAnchors() {
+  return (tree: MdastRoot) => {
+    // remark parses the line as a paragraph of two inline html nodes: `<a id="…">` and `</a>`.
+    visit(tree, "paragraph", (node, index, parent) => {
+      const html = node.children
+        .map((c) => (c.type === "html" ? c.value : "\0"))
+        .join("")
+      const m = /^<a\s+id="([\w-]+)"\s*>\s*<\/a>$/.exec(html.trim())
+      if (!m || !parent || index === undefined) return
+      parent.children.splice(index, 1, {
+        type: "paragraph",
+        children: [],
+        data: { hName: "span", hProperties: { id: m[1] } },
+      } as Paragraph)
+      return [SKIP, index + 1]
+    })
+  }
+}
+
 // ---- pipeline -----------------------------------------------------------------------------------
 
 export async function renderMarkdown(page: Page): Promise<RenderedPage> {
@@ -396,6 +419,7 @@ export async function renderMarkdown(page: Page): Promise<RenderedPage> {
     .use(remarkGfm)
     .use(remarkCallouts)
     .use(remarkCodeTabs)
+    .use(remarkAnchors)
     .use(remarkLinks, { file: page.file })
     .use(remarkRehype)
     .use(rehypeSlug)
