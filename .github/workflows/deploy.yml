@@ -1,0 +1,168 @@
+# developers.opngw.com (component `web`, content from opngw-docs) and strata.opngw.com (component
+# `strata`, content from opngw-strata's docs/) on opngw, deployed with benouarets-dev/opngw-action
+# and GitHub OIDC (no stored opngw secret, ADR-0113 of opngw).
+#
+#   push to main, by hand   check, build both images, push them to GHCR, deploy production
+#   repository_dispatch     the same, with the content commit in client_payload { ref, sha }:
+#                           `docs-updated` from opngw-docs, `strata-docs-updated` from opngw-strata
+#   pull request            check, both images as the pull request's preview, with a comment
+#   pull request closed     remove the preview
+#
+# Setup: the repository variable OPNGW_APPLICATION (the application's id; without it only the
+# check runs), trust rules on the application (Settings › Deploy from GitHub Actions):
+# repo:benouarets-dev/opngw-developers:ref:refs/heads/main (environment production; dispatches
+# and manual runs on main use it too) and repo:benouarets-dev/opngw-developers:pull_request; the
+# packages ghcr.io/benouarets-dev/opngw-developers and …/opngw-strata-docs public. Previews need an
+# environment with `pull_requests: true` in opngw.yaml; without one the action warns and deploys
+# nothing. Optional variable OPNGW_SERVER (default https://app.opngw.com).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      docs_ref:
+        description: Ref (branch, tag or SHA) of opngw-docs to build
+        required: false
+        default: main
+      strata_ref:
+        description: Ref (branch, tag or SHA) of opngw-strata to build
+        required: false
+        default: main
+  repository_dispatch:
+    types: [docs-updated, strata-docs-updated]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The dispatching repository's commit (sha wins over ref), else the manual input, else main.
+  OPNGW_DOCS_REF: ${{ github.event.action == 'docs-updated' && (github.event.client_payload.sha || github.event.client_payload.ref) || github.event.inputs.docs_ref || 'main' }}
+  STRATA_REF: ${{ github.event.action == 'strata-docs-updated' && (github.event.client_payload.sha || github.event.client_payload.ref) || github.event.inputs.strata_ref || 'main' }}
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone opngw-docs at the ref
+        env:
+          OPNGW_DOCS_DIR: .docs
+        run: scripts/fetch-docs.sh
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Format, lint, typecheck
+        run: |
+          pnpm exec prettier --check "**/*.{ts,tsx,mjs}"
+          pnpm lint
+          pnpm typecheck
+      - name: Build the static export
+        env:
+          OPNGW_DOCS_DIR: .docs
+        run: pnpm build
+      - name: Check links
+        run: node scripts/check-links.mjs out
+
+  deploy:
+    needs: check
+    # Not for closed pull requests (cleanup below) and not for forks (no ID token, no packages).
+    if: >-
+      vars.OPNGW_APPLICATION != '' && github.event.action != 'closed' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+      pull-requests: write
+    env:
+      WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/opngw-developers
+      STRATA_IMAGE: ghcr.io/${{ github.repository_owner }}/opngw-strata-docs
+      TAG: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      # Outside the build context, so neither checkout lands in the image's COPY . .
+      - name: Clone the content at the refs
+        id: content
+        env:
+          CONTENT: ${{ runner.temp }}/content
+        run: |
+          OPNGW_DOCS_DIR="$CONTENT/docs" scripts/fetch-docs.sh
+          OPNGW_SITE=strata OPNGW_DOCS_REF="$STRATA_REF" OPNGW_DOCS_DIR="$CONTENT/strata" scripts/fetch-docs.sh
+          echo "docs=$(git -C "$CONTENT/docs" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "strata=$(git -C "$CONTENT/strata" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push developers.opngw.com
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-contexts: docs=${{ runner.temp }}/content/docs
+          push: true
+          tags: |
+            ${{ env.WEB_IMAGE }}:${{ env.TAG }}
+            ${{ env.WEB_IMAGE }}:${{ github.sha }}
+          labels: |
+            com.opngw.docs-sha=${{ steps.content.outputs.docs }}
+      - name: Build and push strata.opngw.com
+        id: strata
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-contexts: docs=${{ runner.temp }}/content/strata
+          build-args: SITE=strata
+          push: true
+          tags: |
+            ${{ env.STRATA_IMAGE }}:${{ env.TAG }}
+            ${{ env.STRATA_IMAGE }}:${{ github.sha }}
+          labels: |
+            com.opngw.docs-sha=${{ steps.content.outputs.strata }}
+      - name: Deploy on opngw
+        id: opngw
+        uses: benouarets-dev/opngw-action@v1
+        with:
+          server: ${{ vars.OPNGW_SERVER || 'https://app.opngw.com' }}
+          application: ${{ vars.OPNGW_APPLICATION }}
+          images: |
+            web=${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}
+            strata=${{ env.STRATA_IMAGE }}@${{ steps.strata.outputs.digest }}
+      - name: Summary
+        run: |
+          {
+            echo "Content: opngw-docs ${{ steps.content.outputs.docs }}, opngw-strata ${{ steps.content.outputs.strata }}"
+            echo "Deployment ${{ steps.opngw.outputs.deployment-id }} (${{ steps.opngw.outputs.environment }}): ${{ steps.opngw.outputs.status }} ${{ steps.opngw.outputs.url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    if: >-
+      vars.OPNGW_APPLICATION != '' && github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: benouarets-dev/opngw-action@v1
+        with:
+          server: ${{ vars.OPNGW_SERVER || 'https://app.opngw.com' }}
+          application: ${{ vars.OPNGW_APPLICATION }}

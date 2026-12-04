@@ -143,29 +143,34 @@ must resolve) and `gitleaks git`, then removes `.next-check/`.
 
 ## CI and deployment
 
-`.github/workflows/build.yml` runs on pushes to `main`, by hand (`workflow_dispatch`, optional
-`docs_ref`) and on `repository_dispatch` of type `docs-updated`, which opngw-docs sends after each
-push to its `main` with `client_payload: { ref, sha }` (the SHA wins, so the build is exactly that
-commit). The `build` job clones opngw-docs with `scripts/fetch-docs.sh`, runs format, lint,
-typecheck, `pnpm build` and the link check, and uploads `out/` as the `site` artifact.
+`.github/workflows/deploy.yml` checks the site (format, lint, typecheck, `pnpm build` with
+opngw-docs cloned by `scripts/fetch-docs.sh`, link check) and deploys both sites with
+[benouarets-dev/opngw-action](https://github.com/benouarets-dev/opngw-action) over GitHub OIDC; no
+opngw token is stored. It builds two images, pushes them to GHCR and deploys them by digest:
+`web` (developers.opngw.com, `ghcr.io/benouarets-dev/opngw-developers`, content from opngw-docs)
+and `strata` (strata.opngw.com, `ghcr.io/benouarets-dev/opngw-strata-docs`, content from
+opngw-strata's `docs/`).
 
-The `deploy` job (only on `main`) is skipped unless configured:
+| Trigger | What happens |
+| --- | --- |
+| push to `main`, by hand (`docs_ref`, `strata_ref`) | check, build, deploy `production` |
+| `repository_dispatch` `docs-updated` (opngw-docs) | the same with opngw-docs at `client_payload.sha` |
+| `repository_dispatch` `strata-docs-updated` (opngw-strata, `docs/` changed) | the same with opngw-strata at `client_payload.sha` |
+| pull request | check, both images as the pull request's preview, comment with the address |
+| pull request closed | the preview is removed |
 
-| Name | Kind | Purpose |
+Setup:
+
+| Name | Where | Purpose |
 | --- | --- | --- |
-| `PUBLISH_IMAGE` | variable | `true`: build the Docker image and push it to `ghcr.io/<owner>/opngw-developers` |
-| `OPNGW_URL` | secret | Console URL of the opngw installation that hosts the site |
-| `OPNGW_TOKEN` | secret | Management token (`opngw_pat_…`) with `config:deploy` for the application |
-| `OPNGW_APP` | variable | Application name or id on opngw (default `opngw-developers`) |
+| `OPNGW_APPLICATION` | variable | Id of the application on opngw; without it only the check runs |
+| `OPNGW_SERVER` | variable | Console origin (default `https://app.opngw.com`) |
+| trust rules | console, application › Settings › Deploy from GitHub Actions | `repo:benouarets-dev/opngw-developers:ref:refs/heads/main` (environment `production`) and `repo:benouarets-dev/opngw-developers:pull_request` |
+| packages | GHCR | `opngw-developers` and `opngw-strata-docs` public, so opngw's runners can pull them |
+| `DEVELOPERS_DISPATCH_TOKEN` | secret in opngw-docs and opngw-strata | fine-grained token with "Contents: read and write" on this repository, for their `repository_dispatch` |
 
-With `OPNGW_URL` and `OPNGW_TOKEN` the job also pushes the image and deploys it by digest:
-`opngw app deploy <app> --environment production --image web=ghcr.io/…@sha256:… --wait`.
-The image must be pullable by the runners (public package or registry credentials on opngw).
-opngw-docs needs a token that may dispatch to this repository (its own secret, see its README).
-
-The workflow builds and deploys developers.opngw.com (`web`) only. strata.opngw.com (`strata`) is
-built by opngw from `opngw.yaml` with its build args; a rebuild on pushes to opngw-strata's `docs/`
-needs the same `repository_dispatch` from that repository and a strata job here (not yet wired).
+Previews need an environment with `pull_requests: true` in `opngw.yaml`; until then the action
+warns on pull requests and deploys nothing.
 
 ## Container and hosting on opngw
 
