@@ -1,10 +1,11 @@
 // Vendored from opngw (benouarets-dev/opngw, crates/opngw-core/src/manifest/wrangler-pack.mjs at
 // 67224046, AGPL-3.0-only): the pack step of opngw's `wrangler` build preset (ADR-0122 §4),
-// unchanged. The Dockerfile runs it after `pnpm build` without WRANGLER_MAIN, so Wrangler never
-// runs: it copies out/ to /out/opngw/assets with the manifest /out/opngw/assets.json (paths,
-// ETags, content types, the `assets` settings from WRANGLER_ASSETS, out/_headers and
-// out/_redirects) and writes the assets-only main module /out/worker/index.js. Refresh it from
-// opngw when its preset changes.
+// unchanged. The Dockerfile runs it after `opennextjs-cloudflare build` with WRANGLER_CONFIG
+// wrangler.jsonc and WRANGLER_MAIN .open-next/worker.js: Wrangler's dry-run deploy bundles the
+// OpenNext worker into /out/worker (main module index.js), and .open-next/assets goes to
+// /out/opngw/assets with the manifest /out/opngw/assets.json (paths, ETags, content types, the
+// `assets` settings from WRANGLER_ASSETS, _headers and _redirects). Refresh it from opngw when
+// its preset changes.
 // opngw-pack.mjs (opngw ADR-0122 §4): runs Wrangler's own dry-run deploy and packs its output
 // for an opngw isolate: the modules into <out>/worker (main module index.js), the static assets
 // and their manifest into <out>/opngw, D1 migrations into <out>/opngw/d1.json (<out>: /out).

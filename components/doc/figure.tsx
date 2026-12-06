@@ -20,7 +20,7 @@ export function Figure({
   const size = { width, height }
   return (
     <figure className="flex flex-col gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element -- static export, files as they are */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- static assets as they are (no image optimization on opngw) */}
       <img
         src={srcLight}
         alt={alt}

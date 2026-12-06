@@ -1,89 +1,103 @@
 #!/usr/bin/env node
-// Cheap link check of the static export: every internal href/src in the HTML files must resolve
-// to a file of the export (and every #anchor on another page to an id there). Exits 1 otherwise.
-import fs from "node:fs"
-import path from "node:path"
+// Link check of the running site (the worker under `wrangler dev`, see scripts/check.sh): renders
+// every page of /sitemap.xml and checks that every internal href/src answers 200 and that every
+// #anchor exists on its page. Exits 1 otherwise. Rendering every page is also the gate for what a
+// production build no longer renders ahead of time (diagrams, images, code).
+//
+//   node scripts/check-links.mjs http://localhost:8787
+const base = new URL(process.argv[2] ?? "http://localhost:8787")
+const CONCURRENCY = 6
 
-const root = path.resolve(process.argv[2] ?? "out")
-if (!fs.existsSync(root)) {
-  console.error(`check-links: ${root} does not exist; run the build first`)
-  process.exit(2)
-}
+const pages = new Map() // pathname → Promise<{ status, html }>
+const others = new Map() // pathname → Promise<status>
 
-function walk(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = path.join(dir, e.name)
-    return e.isDirectory() ? walk(p) : [p]
-  })
-}
-
-const files = walk(root)
-const htmlFiles = files.filter((f) => f.endsWith(".html"))
-const ids = new Map()
-
-/** File of the export that serves `pathname`: the file, `<path>.html` or `<path>/index.html`, as the assets-only Worker does (html_handling auto-trailing-slash). */
-function resolve(pathname) {
-  const clean = decodeURIComponent(pathname).replace(/\/+$/, "") || "/"
-  const candidates =
-    clean === "/"
-      ? ["index.html"]
-      : [
-          clean.slice(1),
-          `${clean.slice(1)}.html`,
-          `${clean.slice(1)}/index.html`,
-        ]
-  for (const c of candidates) {
-    const p = path.join(root, c)
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p
-  }
-  return undefined
-}
-
-function idsOf(file) {
-  if (!ids.has(file)) {
-    const html = fs.readFileSync(file, "utf8")
-    ids.set(
-      file,
-      new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
+function get(pathname) {
+  if (!pages.has(pathname)) {
+    pages.set(
+      pathname,
+      fetch(new URL(pathname, base), { redirect: "manual" }).then(
+        async (res) => ({
+          status: res.status,
+          html: (res.headers.get("content-type") ?? "").includes("text/html")
+            ? await res.text()
+            : (await res.arrayBuffer(), ""),
+        })
+      )
     )
   }
-  return ids.get(file)
+  return pages.get(pathname)
 }
 
+function status(pathname) {
+  if (pages.has(pathname)) return pages.get(pathname).then((p) => p.status)
+  if (!others.has(pathname)) {
+    others.set(
+      pathname,
+      fetch(new URL(pathname, base), { redirect: "manual" }).then(
+        async (res) => (await res.arrayBuffer(), res.status)
+      )
+    )
+  }
+  return others.get(pathname)
+}
+
+const idsOf = (html) =>
+  new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
+
+async function pool(items, worker) {
+  let next = 0
+  const run = async () => {
+    while (next < items.length) await worker(items[next++])
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, run))
+}
+
+const sitemap = await fetch(new URL("/sitemap.xml", base)).then((r) => {
+  if (!r.ok) throw new Error(`check-links: /sitemap.xml answered ${r.status}`)
+  return r.text()
+})
+const routes = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+  (m) => new URL(m[1]).pathname
+)
+
 const broken = []
-for (const file of htmlFiles) {
-  const html = fs.readFileSync(file, "utf8")
-  for (const m of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
+await pool(routes, async (route) => {
+  const page = await get(route)
+  if (page.status !== 200) {
+    broken.push([route, `the page answered ${page.status}`])
+    return
+  }
+  const ids = idsOf(page.html)
+  for (const m of page.html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
     const raw = m[1].replace(/&amp;/g, "&")
     if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) continue
     if (raw.startsWith("#")) {
       const id = decodeURIComponent(raw.slice(1))
-      if (id && id !== "content" && !idsOf(file).has(id))
-        broken.push([file, raw])
+      if (id && id !== "content" && !ids.has(id)) broken.push([route, raw])
       continue
     }
     if (!raw.startsWith("/")) continue
     const [pathAndQuery, hash] = raw.split("#")
-    const target = resolve(pathAndQuery.split("?")[0])
-    if (!target) broken.push([file, raw])
-    else if (
-      hash &&
-      target.endsWith(".html") &&
-      !idsOf(target).has(decodeURIComponent(hash))
-    ) {
-      broken.push([file, raw])
+    const target = pathAndQuery.split("?")[0] || "/"
+    if (hash) {
+      const other = await get(target)
+      if (other.status !== 200) broken.push([route, `${raw} (${other.status})`])
+      else if (!idsOf(other.html).has(decodeURIComponent(hash)))
+        broken.push([route, raw])
+    } else {
+      const code = await status(target)
+      if (code !== 200) broken.push([route, `${raw} (${code})`])
     }
   }
-}
+})
 
 if (broken.length) {
-  for (const [file, href] of broken)
-    console.error(`${path.relative(root, file)}: ${href}`)
+  for (const [route, href] of broken) console.error(`${route}: ${href}`)
   console.error(
-    `check-links: ${broken.length} broken link(s) in ${htmlFiles.length} pages`
+    `check-links: ${broken.length} broken link(s) in ${routes.length} pages`
   )
   process.exit(1)
 }
 console.log(
-  `check-links: ${htmlFiles.length} pages, all internal links resolve`
+  `check-links: ${routes.length} pages rendered, all internal links resolve`
 )

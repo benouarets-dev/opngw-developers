@@ -11,4 +11,5 @@ cd "$ROOT"
 
 export OPNGW_SITE=strata
 export NEXT_DIST_DIR="${NEXT_DIST_DIR:-.next-strata}"
+node scripts/bundle-content.mjs --dev
 exec pnpm exec next dev --port "${PORT:-3012}" "$@"

@@ -1,0 +1,25 @@
+// The Worker OpenNext builds (`opennextjs-cloudflare build` → .open-next/worker.js), as Wrangler
+// bundles it: the Dockerfile runs `wrangler deploy --dry-run` with this file through the pack
+// step of opngw's `wrangler` preset (scripts/opngw-pack.mjs), and `wrangler dev` uses it in
+// scripts/check.sh. On opngw, opngw.yaml wins: its resources give the bindings (the KV namespace
+// next-cache as NEXT_INC_CACHE_KV, images as IMAGES); the id below is only for local runs.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "opngw-developers",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // esbuild's keepNames wraps functions in __name(), which breaks the inline scripts React
+  // serializes into the page (next-themes): ReferenceError: __name is not defined.
+  "keep_names": false,
+  // The OpenNext worker is about 17 MiB unminified; the runner loads bundles into memory.
+  "minify": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "local" }],
+  // OpenNext's /_next/image and /cdn-cgi/image go through the Images binding (opngw: the
+  // resource `images` of kind images in opngw.yaml).
+  "images": { "binding": "IMAGES" },
+}

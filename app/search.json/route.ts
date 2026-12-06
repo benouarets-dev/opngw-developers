@@ -1,6 +1,6 @@
 import { buildSearchIndex } from "@/lib/search"
 
-// Written to out/search.json by the static export.
+// Rendered on demand on the first request of a build and cached by OpenNext like the pages.
 export const dynamic = "force-static"
 
 export async function GET() {

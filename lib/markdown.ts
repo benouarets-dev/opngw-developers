@@ -1,6 +1,5 @@
-// Markdown → hast at build time: GFM, callouts, code tabs, rewritten links, heading anchors and
+// Markdown → hast on the server: GFM, callouts, code tabs, rewritten links, heading anchors and
 // Shiki highlighting in both themes. The hast tree is turned into React in components/doc/markdown.
-import fs from "node:fs"
 import path from "node:path"
 import type { Element, ElementContent, Root as HastRoot } from "hast"
 import { toString } from "hast-util-to-string"
@@ -17,11 +16,13 @@ import rehypeSlug from "rehype-slug"
 import remarkGfm from "remark-gfm"
 import remarkParse from "remark-parse"
 import remarkRehype from "remark-rehype"
-import { bundledLanguages, createHighlighter, type Highlighter } from "shiki"
+import { createHighlighterCore, type HighlighterCore } from "shiki/core"
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
+import { cache } from "react"
 import { unified } from "unified"
 import { SKIP, visit } from "unist-util-visit"
 
-import { docsDir, routeOf, type Page } from "./content"
+import { getContent, routeOf, type Page } from "./content"
 import { sourceUrl } from "./site"
 import { imageFigure } from "./images"
 import { renderDiagram } from "./mermaid"
@@ -219,11 +220,7 @@ export function rewriteHref(url: string, file: string): string {
   }
   const anchor = hash ? `#${hash}` : ""
   if (resolved.endsWith(".md")) return `/${routeOf(resolved)}${anchor}`
-  const abs = path.join(docsDir(), resolved)
-  if (
-    url.endsWith("/") ||
-    (fs.existsSync(abs) && fs.statSync(abs).isDirectory())
-  ) {
+  if (url.endsWith("/") || getContent().dirs.has(resolved)) {
     const route = resolved.replace(/\/$/, "").replace(/^\.$/, "")
     return `/${route}${anchor}`
   }
@@ -237,25 +234,56 @@ function splitHash(url: string): [string, string | undefined] {
 
 // ---- rehype plugins -----------------------------------------------------------------------------
 
-let highlighter: Promise<Highlighter> | undefined
+// Shiki with its JavaScript regex engine (workerd cannot compile WebAssembly at runtime) and a
+// fixed set of grammars, imported statically so the server bundle holds these and no others.
+// A language outside the set renders as plain text.
+let highlighter: Promise<HighlighterCore> | undefined
 const LANG_ALIASES: Record<string, string> = {
   sh: "bash",
   shell: "bash",
   console: "bash",
+  zsh: "bash",
 }
 
-async function getHighlighter(): Promise<Highlighter> {
-  highlighter ??= createHighlighter({
-    themes: ["github-light", "github-dark"],
-    langs: ["bash", "yaml", "json", "toml", "ts", "tsx", "rust", "http"],
+async function getHighlighter(): Promise<HighlighterCore> {
+  highlighter ??= createHighlighterCore({
+    themes: [
+      import("shiki/themes/github-light.mjs"),
+      import("shiki/themes/github-dark.mjs"),
+    ],
+    langs: [
+      import("shiki/langs/bash.mjs"),
+      import("shiki/langs/csharp.mjs"),
+      import("shiki/langs/diff.mjs"),
+      import("shiki/langs/docker.mjs"),
+      import("shiki/langs/go.mjs"),
+      import("shiki/langs/html.mjs"),
+      import("shiki/langs/http.mjs"),
+      import("shiki/langs/ini.mjs"),
+      import("shiki/langs/java.mjs"),
+      import("shiki/langs/javascript.mjs"),
+      import("shiki/langs/json.mjs"),
+      import("shiki/langs/jsonc.mjs"),
+      import("shiki/langs/markdown.mjs"),
+      import("shiki/langs/powershell.mjs"),
+      import("shiki/langs/python.mjs"),
+      import("shiki/langs/rust.mjs"),
+      import("shiki/langs/sql.mjs"),
+      import("shiki/langs/toml.mjs"),
+      import("shiki/langs/tsx.mjs"),
+      import("shiki/langs/typescript.mjs"),
+      import("shiki/langs/xml.mjs"),
+      import("shiki/langs/yaml.mjs"),
+    ],
+    engine: createJavaScriptRegexEngine({ forgiving: true }),
   })
   return highlighter
 }
 
 /**
  * A ```` ```mermaid title="…" alt="…" ```` block becomes a `<mermaid-diagram>` with the SVG
- * rendered at build time. A diagram that fails to render fails the production build; in dev it
- * shows the error in place.
+ * rendered on the server. A diagram that fails to render fails the page in production builds (the
+ * gates render every page); in dev it shows the error in place.
  */
 function mermaidFigure(
   source: string,
@@ -319,11 +347,7 @@ function rehypeCode(options: { file: string }) {
         continue
       }
       let lang = LANG_ALIASES[raw] ?? raw
-      if (!shiki.getLoadedLanguages().includes(lang)) {
-        if (lang in bundledLanguages)
-          await shiki.loadLanguage(lang as keyof typeof bundledLanguages)
-        else lang = "text"
-      }
+      if (!shiki.getLoadedLanguages().includes(lang)) lang = "text"
       const source = toString(code).replace(/\n$/, "")
       const highlighted = shiki.codeToHast(source, {
         lang,
@@ -413,8 +437,8 @@ function remarkAnchors() {
 
 // ---- pipeline -----------------------------------------------------------------------------------
 
-export async function renderMarkdown(page: Page): Promise<RenderedPage> {
-  const processor = unified()
+function processor(page: Page, options: { full: boolean }) {
+  const base = unified()
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkCallouts)
@@ -428,11 +452,20 @@ export async function renderMarkdown(page: Page): Promise<RenderedPage> {
       test: ["h2", "h3", "h4"],
       properties: { className: ["heading-anchor"] },
     })
-    .use(rehypeCode, { file: page.file })
-    .use(rehypeImages, { file: page.file })
+  // Code and images come after the heading ids, so the headings are the same without them.
+  return options.full
+    ? base
+        .use(rehypeCode, { file: page.file })
+        .use(rehypeImages, { file: page.file })
+    : base
+}
 
-  const mdast = processor.parse(page.body)
-  const tree = (await processor.run(mdast)) as HastRoot
+async function render(
+  page: Page,
+  options: { full: boolean }
+): Promise<RenderedPage> {
+  const pipeline = processor(page, options)
+  const tree = (await pipeline.run(pipeline.parse(page.body))) as HastRoot
   const headings: Heading[] = []
   visit(tree, "element", (node: Element) => {
     if (
@@ -449,15 +482,12 @@ export async function renderMarkdown(page: Page): Promise<RenderedPage> {
   return { tree, headings }
 }
 
-const rendered = new Map<string, Promise<RenderedPage>>()
+/** The rendered page, once per request: pages are rendered on demand and cached by OpenNext. */
+export const getRenderedPage = cache((page: Page): Promise<RenderedPage> =>
+  render(page, { full: true })
+)
 
-/** Rendered page; cached per process in builds, fresh on every call in dev. */
-export function getRenderedPage(page: Page): Promise<RenderedPage> {
-  if (process.env.NODE_ENV !== "production") return renderMarkdown(page)
-  let hit = rendered.get(page.route)
-  if (!hit) {
-    hit = renderMarkdown(page)
-    rendered.set(page.route, hit)
-  }
-  return hit
+/** The h2 and h3 headings of a page, without highlighting code (for the search index). */
+export async function getHeadings(page: Page): Promise<Heading[]> {
+  return (await render(page, { full: false })).headings
 }

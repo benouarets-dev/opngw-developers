@@ -5,3 +5,8 @@ out
 .git
 .docs/.git
 *.log
+.open-next
+.wrangler
+lib/generated
+public/assets
+public/_redirects

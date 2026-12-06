@@ -3,7 +3,7 @@
 # and GitHub OIDC (no stored opngw secret, ADR-0113 of opngw).
 #
 #   push to main, by hand   check, build both images, push them to GHCR, deploy production
-#                           (each image carries an isolate's packed export, see Dockerfile)
+#                           (each image carries an isolate's packed OpenNext worker, see Dockerfile)
 #   repository_dispatch     the same, with the content commit in client_payload { ref, sha }:
 #                           `docs-updated` from opngw-docs, `strata-docs-updated` from opngw-strata
 #   pull request            check, both images as the pull request's preview, with a comment
@@ -66,16 +66,25 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Format, lint, typecheck
+        env:
+          OPNGW_DOCS_DIR: .docs
         run: |
+          node scripts/bundle-content.mjs
           pnpm exec prettier --check "**/*.{ts,tsx,mjs}"
           pnpm lint
           pnpm typecheck
-      - name: Build the static export
+      - name: Build the worker (OpenNext)
         env:
           OPNGW_DOCS_DIR: .docs
-        run: pnpm build
-      - name: Check links
-        run: node scripts/check-links.mjs out
+        run: pnpm build:worker
+      - name: Check links (every page rendered by the worker in wrangler dev)
+        run: |
+          pnpm preview > "$RUNNER_TEMP/wrangler.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            curl -fsS http://localhost:8787/healthz >/dev/null 2>&1 && break
+            sleep 1
+          done
+          pnpm check-links || { tail -50 "$RUNNER_TEMP/wrangler.log"; exit 1; }
 
   deploy:
     needs: check

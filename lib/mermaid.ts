@@ -1,4 +1,4 @@
-// ```mermaid blocks → inline SVG at build time, with beautiful-mermaid: pure TypeScript, no browser
+// ```mermaid blocks → inline SVG on the server, with beautiful-mermaid: pure TypeScript, no browser
 // and no client JavaScript. The SVG takes every color from the site tokens through CSS variables,
 // so one render serves the light and the dark theme and follows the theme toggle without a reload.
 import { createHash } from "node:crypto"

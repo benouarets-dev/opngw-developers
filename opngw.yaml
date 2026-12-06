@@ -1,10 +1,12 @@
 # developers.opngw.com and strata.opngw.com hosted on opngw (application manifest, format
 # version 1; guide: https://developers.opngw.com/developers/applications/manifest).
-# Two static sites from one Dockerfile, each an isolate serving its export as the assets of an
-# assets-only Worker: `web` builds the export of opngw-docs, `strata` the export of the docs/ folder
-# of opngw-strata (the build arg SITE picks the site, lib/site.ts). The image only carries the
-# packed files (/worker, /opngw); there is no container and no web server. Headers, redirects and
-# /healthz come from public/_headers, public/_redirects and public/healthz.
+# Two sites from one Dockerfile, each an isolate running Next.js through OpenNext for Cloudflare:
+# `web` renders opngw-docs, `strata` the docs/ folder of opngw-strata (the build arg SITE picks the
+# site, lib/site.ts). Pages render on demand in workerd and are cached per build in the KV
+# namespace next-cache (OpenNext's incremental cache, binding NEXT_INC_CACHE_KV); the JavaScript,
+# CSS, fonts and images are static assets. The image only carries the packed files (/worker,
+# /opngw); there is no container and no web server. Headers, redirects and /healthz come from
+# public/_headers, sites/developers/_redirects (developers only) and public/healthz.
 version: 1
 name: opngw-developers
 
@@ -17,7 +19,8 @@ components:
     isolate:
       main: index.js
       compatibility_date: 2026-11-01
-    resources: { memory: 64Mi }
+      compatibility_flags: [nodejs_compat]
+    resources: { memory: 128Mi }
     routes:
       - host: developers.opngw.com
         access: { public: true }
@@ -37,11 +40,18 @@ components:
     isolate:
       main: index.js
       compatibility_date: 2026-11-01
-    resources: { memory: 64Mi }
+      compatibility_flags: [nodejs_compat]
+    resources: { memory: 128Mi }
     routes:
       - host: strata.opngw.com
         access: { public: true }
         rate_limits:
           - { key: ip, requests: 300, window_seconds: 60 }
+
+resources:
+  # OpenNext's incremental cache of both sites; its keys carry each build's id.
+  next-cache: { kind: kv, binding: NEXT_INC_CACHE_KV }
+  # The Images binding OpenNext's image routes use (/_next/image, /cdn-cgi/image).
+  images: { kind: images, binding: IMAGES }
 
 # Without an environments section the application has production, deployed from the default branch.

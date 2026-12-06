@@ -37,6 +37,9 @@ export default defineConfig([
     ".next/**",
     ".next-*/**",
     "out/**",
+    ".open-next/**",
+    ".wrangler/**",
+    "lib/generated/**",
     "build/**",
     "next-env.d.ts",
     // Vendored from opngw unchanged.

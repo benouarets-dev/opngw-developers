@@ -2,14 +2,17 @@
 // (opngw-docs, or the docs/ folder of Strata; see lib/site.ts). Its contract is the README of
 // opngw-docs.
 //
-// In production builds the files are read once per process. In `next dev` they are read on every
-// request, so edits in ../opngw-docs show on reload.
-import fs from "node:fs"
+// Production builds read the snapshot bundled at build time (lib/generated/content.json, written
+// by scripts/bundle-content.mjs), once per isolate: the site renders in workerd, without the
+// content directory. `next dev` reads the directory on every request, so edits in ../opngw-docs
+// show on reload.
 import path from "node:path"
 import { cache } from "react"
 import { parse as parseYaml } from "yaml"
 
-import { defaultDocsDir } from "./site"
+import { snapshot, type Snapshot } from "./content-snapshot.mjs"
+import bundled from "./generated/content.json"
+import { defaultDocsDir, site } from "./site"
 
 export const AUDIENCES = ["developers", "administrators", "operators"] as const
 export type Audience = (typeof AUDIENCES)[number]
@@ -50,9 +53,13 @@ export interface Page {
 export interface Content {
   areas: Area[]
   pages: Map<string, Page>
+  /** Directories relative to the content root. */
+  dirs: Set<string>
+  /** Files below `assets/` relative to the content root, images with their size. */
+  assets: Snapshot["assets"]
 }
 
-/** Absolute path of the content (`OPNGW_DOCS_DIR`, default per site, e.g. `../opngw-docs`). */
+/** Absolute path of the content in dev (`OPNGW_DOCS_DIR`, default per site, e.g. `../opngw-docs`). */
 export function docsDir(): string {
   const cwd = /* turbopackIgnore: true */ process.cwd()
   return path.resolve(cwd, process.env.OPNGW_DOCS_DIR || defaultDocsDir(cwd))
@@ -77,9 +84,21 @@ export function routeOf(file: string): string {
   return withoutExt.replace(/\/index$/, "")
 }
 
+/** The content's files: the bundled snapshot in production builds, the directory in dev. */
+function source(): Snapshot {
+  if (!isProduction) return snapshot(docsDir())
+  if (bundled.site !== site.id) {
+    throw new Error(
+      `lib/generated/content.json holds ${bundled.site}, this build is ${site.id}; run scripts/bundle-content.mjs`
+    )
+  }
+  return bundled
+}
+
 function loadContent(): Content {
-  const root = docsDir()
-  const rootToc = readYaml(path.join(root, "toc.yml")) as {
+  const src = source()
+  const dirs = new Set(src.dirs)
+  const rootToc = readYaml(src, "toc.yml") as {
     items?: RawAreaItem[]
   }
   const pages = new Map<string, Page>()
@@ -87,17 +106,17 @@ function loadContent(): Content {
 
   for (const item of rootToc?.items ?? []) {
     const slug = String(item.href ?? "").replace(/\/+$/, "")
-    if (!slug || !fs.existsSync(path.join(root, slug))) {
+    if (!slug || !dirs.has(slug)) {
       problem(
         `toc.yml: area "${item.name}" points to missing folder "${item.href}"`
       )
       continue
     }
-    for (const file of walkMarkdown(root, slug)) {
-      const page = readPage(root, file, slug)
+    for (const file of markdownOf(src, slug)) {
+      const page = readPage(src, file, slug)
       if (page) pages.set(page.route, page)
     }
-    const areaToc = readYaml(path.join(root, slug, "toc.yml")) as {
+    const areaToc = readYaml(src, `${slug}/toc.yml`) as {
       items?: RawTocItem[]
     }
     const toc = (areaToc?.items ?? []).flatMap((node) =>
@@ -111,7 +130,7 @@ function loadContent(): Content {
       toc,
     })
   }
-  return { areas, pages }
+  return { areas, pages, dirs, assets: src.assets }
 }
 
 interface RawAreaItem {
@@ -156,21 +175,15 @@ function toTocNode(
   return [{ kind: "page", name, route: `/${route}` }]
 }
 
-function walkMarkdown(root: string, dir: string): string[] {
-  const out: string[] = []
-  for (const entry of fs.readdirSync(path.join(root, dir), {
-    withFileTypes: true,
-  })) {
-    if (entry.name.startsWith(".")) continue
-    const rel = `${dir}/${entry.name}`
-    if (entry.isDirectory()) out.push(...walkMarkdown(root, rel))
-    else if (entry.name.endsWith(".md")) out.push(rel)
-  }
-  return out.sort()
+/** Markdown files below `dir`, in path order (hidden files are not in the snapshot). */
+function markdownOf(src: Snapshot, dir: string): string[] {
+  return Object.keys(src.files)
+    .filter((file) => file.startsWith(`${dir}/`) && file.endsWith(".md"))
+    .sort()
 }
 
-function readPage(root: string, file: string, area: string): Page | undefined {
-  const source = fs.readFileSync(path.join(root, file), "utf8")
+function readPage(src: Snapshot, file: string, area: string): Page | undefined {
+  const source = src.files[file]
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source)
   let data: Record<string, unknown> = {}
   if (match) {
@@ -220,12 +233,12 @@ function titleFromRoute(route: string): string {
   return last.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())
 }
 
-function readYaml(file: string): unknown {
-  if (!fs.existsSync(file)) {
-    problem(`missing ${path.relative(docsDir(), file) || file}`)
+function readYaml(src: Snapshot, file: string): unknown {
+  if (!(file in src.files)) {
+    problem(`missing ${file}`)
     return undefined
   }
-  return parseYaml(fs.readFileSync(file, "utf8"))
+  return parseYaml(src.files[file])
 }
 
 /** Content errors break production builds and only warn in dev, where content is in flux. */

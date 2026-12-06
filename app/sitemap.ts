@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next"
 import { getContent } from "@/lib/content"
 import { site } from "@/lib/site"
 
-// Written to out/sitemap.xml by the static export: the home page and every content page.
+// The home page and every content page; rendered on demand and cached by OpenNext.
 export const dynamic = "force-static"
 
 export default function sitemap(): MetadataRoute.Sitemap {

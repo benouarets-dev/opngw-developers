@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next"
 
 import { site } from "@/lib/site"
 
-// Written to out/robots.txt by the static export.
+// Rendered on demand and cached by OpenNext, like every page.
 export const dynamic = "force-static"
 
 export default function robots(): MetadataRoute.Robots {

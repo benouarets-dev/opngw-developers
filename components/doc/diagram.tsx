@@ -1,7 +1,7 @@
 import { DiagramZoom } from "./diagram-zoom"
 
 /**
- * A Mermaid diagram rendered at build time (lib/mermaid.ts): the SVG takes its colors from the
+ * A Mermaid diagram rendered on the server (lib/mermaid.ts): the SVG takes its colors from the
  * site tokens, so it follows the theme. Narrow screens scroll it sideways instead of shrinking it
  * below legibility; the zoom button opens it at full size.
  */

@@ -1,8 +1,8 @@
-// Images of the content repository: `assets/**` of opngw-docs, served by app/assets at `/assets/…`.
-import fs from "node:fs"
+// Images of the content repository: `assets/**` of opngw-docs, copied to public/assets by
+// scripts/bundle-content.mjs and served as static assets at `/assets/…`.
 import path from "node:path"
 
-import { docsDir } from "./content"
+import { getContent } from "./content"
 
 export interface ImageFigure {
   srcLight: string
@@ -12,33 +12,6 @@ export interface ImageFigure {
   caption?: string
   width?: number
   height?: number
-}
-
-/** Intrinsic size of a PNG or WebP file (enough for width/height attributes). */
-export function imageSize(
-  file: string
-): { width: number; height: number } | undefined {
-  const b = fs.readFileSync(file)
-  if (b.subarray(1, 4).toString("ascii") === "PNG")
-    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) }
-  if (
-    b.subarray(0, 4).toString("ascii") === "RIFF" &&
-    b.subarray(8, 12).toString("ascii") === "WEBP"
-  ) {
-    const chunk = b.subarray(12, 16).toString("ascii")
-    if (chunk === "VP8X")
-      return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) }
-    if (chunk === "VP8 ")
-      return {
-        width: b.readUInt16LE(26) & 0x3fff,
-        height: b.readUInt16LE(28) & 0x3fff,
-      }
-    if (chunk === "VP8L") {
-      const bits = b.readUInt32LE(21)
-      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
-    }
-  }
-  return undefined
 }
 
 /**
@@ -57,32 +30,22 @@ export function imageFigure(
     path.posix.join(path.posix.dirname(pageFile), src)
   )
   if (!resolved.startsWith("assets/")) return undefined
-  const abs = path.join(docsDir(), resolved)
-  if (!fs.existsSync(abs)) {
+  const { assets } = getContent()
+  const size = assets[resolved]
+  if (!size) {
     if (process.env.NODE_ENV === "production")
       throw new Error(`${pageFile}: image ${src} does not exist`)
     return { srcLight: `/${resolved}`, alt, caption }
   }
   const dark = resolved.replace(/-light(\.\w+)$/, "-dark$1")
-  const hasDark = dark !== resolved && fs.existsSync(path.join(docsDir(), dark))
+  const hasDark = dark !== resolved && dark in assets
   return {
     srcLight: `/${resolved}`,
     srcDark: hasDark ? `/${dark}` : undefined,
     alt,
     caption,
-    ...imageSize(abs),
+    ...(size.width && size.height
+      ? { width: size.width, height: size.height }
+      : {}),
   }
-}
-
-/** Every file below `assets/` of the content repository, relative to it. */
-export function listAssets(): string[] {
-  const root = path.join(docsDir(), "assets")
-  if (!fs.existsSync(root)) return []
-  const walk = (dir: string): string[] =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-      if (e.name.startsWith(".")) return []
-      const p = path.join(dir, e.name)
-      return e.isDirectory() ? walk(p) : [path.relative(root, p)]
-    })
-  return walk(root)
 }

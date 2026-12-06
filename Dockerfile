@@ -1,10 +1,11 @@
-# developers.opngw.com or strata.opngw.com as an opngw isolate: build the static export and pack
-# out/ as the assets of an assets-only Worker (scripts/opngw-pack.mjs, the pack step of opngw's
-# `wrangler` preset). The image is only a carrier, FROM scratch with /worker and /opngw: opngw's
-# runner copies both out and serves the files in workerd (html_handling auto-trailing-slash,
-# not_found_handling 404-page, public/_headers and public/_redirects). There is no web server in
-# the image and nothing to run. The build arg SITE picks the site (lib/site.ts) and the default
-# content repository.
+# developers.opngw.com or strata.opngw.com as an opngw isolate: Next.js through OpenNext for
+# Cloudflare (`opennextjs-cloudflare build`), packed by scripts/opngw-pack.mjs, the pack step of
+# opngw's `wrangler` preset: Wrangler's dry-run deploy bundles the OpenNext worker into /worker,
+# and the static assets (JavaScript, CSS, fonts, images, public/) go to /opngw. The image is only
+# a carrier, FROM scratch: opngw's runner copies both out and runs the worker in workerd, which
+# renders the pages on demand and caches them in the KV namespace of opngw.yaml. The content is
+# bundled into the worker at build time (scripts/bundle-content.mjs). The build arg SITE picks the
+# site (lib/site.ts) and the default content repository.
 #
 #   docker build -t opngw-developers .                                  # docs from GitHub, main
 #   docker build --build-arg DOCS_REF=<sha> -t opngw-developers .
@@ -13,8 +14,8 @@
 #   docker build --build-arg SITE=strata \
 #     --build-context docs=../opngw-strata/docs -t opngw-strata-docs .  # local checkout
 #
-# To look at the export locally, build it without Docker (`pnpm build`, see README.md) or take
-# out/ from the build stage: `docker build --target build -t opngw-developers-build .`.
+# To run the worker locally, build it without Docker (`pnpm build:worker && pnpm preview`, see
+# README.md).
 #
 # The content comes from the `docs` build context when given (the content root, or a repository
 # root with the content in DOCS_SUBDIR), otherwise it is cloned by scripts/fetch-docs.sh.
@@ -44,9 +45,12 @@ RUN --mount=type=bind,from=docs,target=/docs-context \
       cp -r "/docs-context/$DOCS_SUBDIR" /app/.docs; \
     else scripts/fetch-docs.sh; fi
 ENV NEXT_TELEMETRY_DISABLED=1 OPNGW_DOCS_DIR=/app/.docs OPNGW_SITE=$SITE
-RUN pnpm build
-# The assets settings of the Worker, as `assets` in a wrangler.jsonc would set them.
-RUN WRANGLER_ASSETS='{"directory":"out","html_handling":"auto-trailing-slash","not_found_handling":"404-page"}' \
+# `next build` (the package's build script, after scripts/bundle-content.mjs), then the worker.
+RUN pnpm build:worker
+# What opngw's `wrangler` preset passes for this wrangler.jsonc: the configuration, its main and
+# its `assets` block.
+RUN WRANGLER_CONFIG=wrangler.jsonc WRANGLER_MAIN=.open-next/worker.js \
+    WRANGLER_ASSETS='{"directory":".open-next/assets","binding":"ASSETS"}' \
     node scripts/opngw-pack.mjs
 
 FROM scratch

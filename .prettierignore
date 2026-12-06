@@ -9,3 +9,6 @@ out/
 .next-*/
 hooks/
 scripts/opngw-pack.mjs
+.open-next/
+.wrangler/
+lib/generated/

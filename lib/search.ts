@@ -1,9 +1,9 @@
-// The search index: one document per page and one per h2/h3 heading, serialized by MiniSearch at
-// build time (app/search.json) and loaded by the search dialog on first open.
+// The search index: one document per page and one per h2/h3 heading, serialized by MiniSearch
+// (app/search.json, rendered on demand and cached like the pages) and loaded by the search dialog on first open.
 import MiniSearch from "minisearch"
 
 import { getContent } from "./content"
-import { getRenderedPage } from "./markdown"
+import { getHeadings } from "./markdown"
 import { SEARCH_OPTIONS } from "./search-options"
 
 export interface SearchDoc {
@@ -32,7 +32,7 @@ export async function buildSearchIndex() {
       area,
       url,
     })
-    const { headings } = await getRenderedPage(page)
+    const headings = await getHeadings(page)
     for (const h of headings) {
       docs.push({
         id: `${url}#${h.id}`,

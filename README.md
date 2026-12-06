@@ -20,9 +20,11 @@ links to the sibling site in the header and on the home page, and the footer.
 | `developers` | developers.opngw.com | `benouarets-dev/opngw-docs`, repository root | `../opngw-docs` |
 | `strata` | strata.opngw.com | `benouarets-dev/opngw-strata`, folder `docs/` | `../opngw-strata/docs` |
 
-Next.js 16 (App Router, static export), Tailwind 4, shadcn/ui (`base-nova`) with the look of
-ui.opngw.com, Geist, next-themes. Markdown goes through unified at build time: remark-gfm,
-callouts, code tabs, rewritten links, rehype-slug + autolink headings, Shiki (github-light/dark).
+Next.js 16 (App Router) on [OpenNext for Cloudflare](https://opennext.js.org/cloudflare), running
+as an opngw isolate in workerd; Tailwind 4, shadcn/ui (`base-nova`) with the look of ui.opngw.com,
+Geist, next-themes. Markdown goes through unified on the server when a page is first requested:
+remark-gfm, callouts, code tabs, rewritten links, rehype-slug + autolink headings, Shiki
+(github-light/dark, JavaScript regex engine).
 
 ## Develop
 
@@ -33,7 +35,8 @@ pnpm dev                 # http://localhost:3011, reads ../opngw-docs on every r
 scripts/check.sh         # all gates (below)
 ```
 
-Edits in `../opngw-docs` show on reload in dev; nothing is cached across requests there.
+Edits in `../opngw-docs` show on reload in dev; nothing is cached across requests there. Images of
+the content are copied to `public/assets/` when the dev server starts (restart it for new ones).
 
 strata.opngw.com runs next to it on its own port and its own dist directory (`.next-strata`), so
 the developers dev server on :3011 is never touched:
@@ -52,7 +55,7 @@ OPNGW_SITE=strata scripts/check.sh   # gates for the strata build (into .next-ch
 | `OPNGW_DOCS_REPO` | per site | Clone URL for `fetch-docs.sh` (opngw-docs or opngw-strata) |
 | `OPNGW_DOCS_SUBDIR` | per site | Content folder inside the cloned repository (none or `docs`) |
 | `OPNGW_DOCS_LENIENT` | unset | `1`: content errors (missing `toc.yml` targets, bad front matter) only warn in builds |
-| `NEXT_DIST_DIR` | unset | Build into this directory instead of `.next`/`out` (used by `check.sh`) |
+| `NEXT_DIST_DIR` | unset | Dev server dist directory instead of `.next` (`scripts/dev-strata.sh`); OpenNext builds use `.next` |
 
 ## Screenshots
 
@@ -73,25 +76,48 @@ opngw-docs. `PLAYWRIGHT_CHANNEL=chromium` uses Playwright's own Chromium instead
 ## Build
 
 ```sh
-pnpm build               # static export to out/ from $OPNGW_DOCS_DIR
-node scripts/check-links.mjs out
+pnpm build:worker        # content bundle + next build + OpenNext worker in .open-next/
+pnpm preview             # the worker in workerd (wrangler dev) on http://localhost:8787
+pnpm check-links         # renders every page of the running worker, checks links and anchors
 
-OPNGW_SITE=strata OPNGW_DOCS_DIR=../opngw-strata/docs pnpm build   # strata.opngw.com
-OPNGW_SITE=strata scripts/fetch-docs.sh                             # or clone opngw-strata's docs/ to .docs
+OPNGW_SITE=strata OPNGW_DOCS_DIR=../opngw-strata/docs pnpm build:worker   # strata.opngw.com
+OPNGW_SITE=strata scripts/fetch-docs.sh                                    # or clone opngw-strata's docs/ to .docs
 ```
 
-`out/` is plain files: `/developers/cli` is `developers/cli.html`, the search index is
-`search.json`, the 404 page `404.html`, plus `sitemap.xml` and `robots.txt`. Any static server works with `try_files $uri $uri.html`.
+`pnpm build:worker` runs `opennextjs-cloudflare build`, which runs the package's `build` script:
+[`scripts/bundle-content.mjs`](scripts/bundle-content.mjs) first, then `next build`. The worker has
+no filesystem with the content, so the content is bundled at build time:
+
+| Generated (ignored by git) | What it is |
+| --- | --- |
+| `lib/generated/content.json` | Snapshot of the content (Markdown, `toc.yml`, directories, image sizes; about 1 MiB for opngw-docs), imported by `lib/content.ts` in production builds |
+| `public/assets/` | The images of the content's `assets/` folder, served as static assets at `/assets/…` |
+| `public/_redirects` | The site's redirects from `sites/<site>/_redirects` (developers only) |
+
+`.open-next/worker.js` is the worker and `.open-next/assets/` the static assets: `_next/static`
+(JavaScript, CSS, fonts), `public/` and the content images. No page is in the assets: every page,
+`search.json`, `sitemap.xml` and `robots.txt` renders on demand in the worker on its first request
+and lands in OpenNext's incremental cache, a KV namespace (`open-next.config.ts`, binding
+`NEXT_INC_CACHE_KV`). Its keys carry the build id, so a new deployment starts with an empty cache
+and a cached page never needs revalidation (no queue, no tag cache). Pages are still prerendered
+during `next build`, which keeps content errors build errors; OpenNext's prerendered output is
+not uploaded anywhere (opngw has no cache populate step).
 
 In a production build a content error fails the build: a `toc.yml` entry pointing to a missing
-page, an area folder that doesn't exist, a page without front matter. In dev they are warnings.
+page, an area folder that doesn't exist, a page without front matter, a diagram that does not
+render. In dev they are warnings.
 
 ### Checks
 
-`scripts/check.sh` runs `pnpm install --frozen-lockfile`, prettier, eslint, `tsc --noEmit`, a full
-static build against `../opngw-docs` into `.next-check/` (so a running `pnpm dev` keeps working),
-the link check of that export (every internal `href`/`src`, including `#anchors` on other pages,
-must resolve) and `gitleaks git`, then removes `.next-check/`.
+`scripts/check.sh` runs `pnpm install --frozen-lockfile`, the content bundle, prettier, eslint,
+`tsc --noEmit`, `pnpm build:worker` against `../opngw-docs`, the opngw pack of the worker (the
+Dockerfile's step; it fails when a rendered page ends up among the assets or `_redirects` is wrong
+for the site and prints the worker and assets sizes), then starts the worker with `wrangler dev`
+(workerd) and checks `/healthz`, the home page headers, the 404 page, `search.json`,
+`robots.txt` and the `/operators` redirect (developers only), renders every page of the sitemap
+with the link check (every internal `href`/`src` answers 200, `#anchors` exist), runs
+`gitleaks git` and removes `.open-next/` and `.wrangler/`. It writes `.next/`: don't run it next
+to `pnpm dev` in the same checkout.
 
 ## Content pipeline
 
@@ -126,25 +152,24 @@ must resolve) and `gitleaks git`, then removes `.next-check/`.
     npm install @opngw/sdk
     ```
     ````
-- **Diagrams**: ```` ```mermaid title="…" alt="…" ```` blocks become inline SVG at build time
+- **Diagrams**: ```` ```mermaid title="…" alt="…" ```` blocks become inline SVG on the server
   ([beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid): pure TypeScript, no browser,
   no client JavaScript; `lib/mermaid.ts`). Every color is a CSS variable of the site tokens, so one
   SVG follows the light and dark theme. The figure shows `title` and `alt` as caption (the SVG's
   accessible name and description), scrolls sideways on narrow screens and opens full size in a
   dialog. A diagram that fails to render fails the production build; in dev it shows the error.
 - **Images**: files of the content repository's `assets/` folder are served at `/assets/…`
-  (`app/assets/[...path]/route.ts`, written into the export). A paragraph with only an image becomes
+  (copied to `public/assets/` by `scripts/bundle-content.mjs`, unoptimized). A paragraph with only an image becomes
   a figure with the image title as caption; a `-light` image with a `-dark` sibling shows the one
   matching the theme.
 - **Callouts**: GitHub syntax `> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`.
 - **Search**: `search.json` is a MiniSearch index of page titles, descriptions and h2/h3 headings,
-  built with the site and loaded on the first ⌘K.
-- Images are not copied from the content repository yet; use absolute URLs.
+  rendered on demand like the pages (headings only, no highlighting) and loaded on the first ⌘K.
 
 ## CI and deployment
 
-`.github/workflows/deploy.yml` checks the site (format, lint, typecheck, `pnpm build` with
-opngw-docs cloned by `scripts/fetch-docs.sh`, link check) and deploys both sites with
+`.github/workflows/deploy.yml` checks the site (format, lint, typecheck, `pnpm build:worker` with
+opngw-docs cloned by `scripts/fetch-docs.sh`, the link check against the worker in `wrangler dev`) and deploys both sites with
 [benouarets-dev/opngw-action](https://github.com/benouarets-dev/opngw-action) over GitHub OIDC; no
 opngw token is stored. It builds two images, pushes them to GHCR and deploys them by digest:
 `web` (developers.opngw.com, `ghcr.io/benouarets-dev/opngw-developers`, content from opngw-docs)
@@ -174,8 +199,8 @@ warns on pull requests and deploys nothing.
 
 ## Hosting on opngw
 
-Both sites run on opngw as isolates: each serves its static export as the assets of an
-assets-only Worker in workerd, with no container and no web server configuration.
+Both sites run on opngw as isolates: Next.js through OpenNext for Cloudflare in workerd, with no
+container and no web server configuration.
 
 ```sh
 docker build --build-context docs=../opngw-docs -t opngw-developers .   # local content
@@ -190,25 +215,30 @@ site's repository), `DOCS_SUBDIR` (unset: the site's folder, `docs` for strata).
 `OPNGW_` prefix because opngw manifests reserve it. A `docs` build context is used when it holds a
 `toc.yml` at its root, or at `DOCS_SUBDIR` (a repository root with `--build-arg DOCS_SUBDIR=docs`).
 
-The image is only a carrier (`FROM scratch`, nothing runs in it): after `pnpm build`,
+The image is only a carrier (`FROM scratch`, nothing runs in it): after `pnpm build:worker`,
 [`scripts/opngw-pack.mjs`](scripts/opngw-pack.mjs) (the pack step of opngw's `wrangler` preset,
-vendored unchanged) writes `out/` to `/opngw/assets` with its manifest `/opngw/assets.json` and an
-assets-only main module to `/worker/index.js`. opngw's runner copies both out of the image and
-serves the files:
+vendored unchanged) runs Wrangler's dry-run deploy with [`wrangler.jsonc`](wrangler.jsonc), which
+bundles `.open-next/worker.js` into `/worker` (main module `index.js`), and writes
+`.open-next/assets` to `/opngw/assets` with its manifest `/opngw/assets.json` (binding `ASSETS`).
+opngw's runner copies both out of the image, serves the assets before the worker and runs the
+worker for everything else:
 
 | Behaviour | Where |
 | --- | --- |
-| `/developers/cli` answers with `developers/cli.html`, `/x/` with `x/index.html` | `html_handling: auto-trailing-slash` (Dockerfile, `WRANGLER_ASSETS`) |
-| Unknown paths get `404.html` with status 404 | `not_found_handling: 404-page` (same place) |
-| `/_next/static/*` cached as immutable; `X-Content-Type-Options` and `Referrer-Policy` everywhere | [`public/_headers`](public/_headers) |
-| `/operators/*` redirects to `/self-hosting/*` (301) | [`public/_redirects`](public/_redirects) |
+| Pages render on demand and are cached per build in the KV namespace `next-cache` | `open-next.config.ts`, `resources` in `opngw.yaml` |
+| Unknown paths get the 404 page with status 404 | `app/not-found.tsx`, rendered by the worker |
+| `/_next/static/*` cached as immutable; `X-Content-Type-Options` and `Referrer-Policy` on assets | [`public/_headers`](public/_headers) |
+| `X-Content-Type-Options` and `Referrer-Policy` on rendered pages | `headers()` in [`next.config.ts`](next.config.ts) |
+| `/operators/*` redirects to `/self-hosting/*` (301), developers.opngw.com only | [`sites/developers/_redirects`](sites/developers/_redirects), copied to `public/_redirects` at build time |
 | `/healthz` answers `ok` (plain text, not cached) | [`public/healthz`](public/healthz) and `public/_headers` |
 
-To look at a build locally, use `pnpm build` and any static file server on `out/` (see
-[Build](#build)).
+To run a build locally, use `pnpm build:worker && pnpm preview` (see [Build](#build)).
 
 `opngw.yaml` is the application manifest for hosting both sites on opngw: two public `isolate`
-components built from the same Dockerfile, `web` (route `developers.opngw.com`) and `strata`
+components (`nodejs_compat`, 128 MiB) built from the same Dockerfile, sharing the KV namespace
+`next-cache` (binding `NEXT_INC_CACHE_KV`; the build ids keep their keys apart) and the Images
+resource `images` (binding `IMAGES`, for OpenNext's `/_next/image`; the site itself uses plain
+`<img>`), `web` (route `developers.opngw.com`) and `strata`
 (`build.args` `SITE: strata` and the opngw-strata repository, route `strata.opngw.com`), with the
 same rate limit. An isolate has no health check of its own: the runner watches the isolate host,
 and `/healthz` stays as a static file for external probes. Check the manifest with
