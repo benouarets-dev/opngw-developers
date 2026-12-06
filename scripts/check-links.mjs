@@ -21,7 +21,7 @@ const files = walk(root)
 const htmlFiles = files.filter((f) => f.endsWith(".html"))
 const ids = new Map()
 
-/** File of the export that serves `pathname`, as nginx does (try_files $uri $uri.html $uri/index.html). */
+/** File of the export that serves `pathname`: the file, `<path>.html` or `<path>/index.html`, as the assets-only Worker does (html_handling auto-trailing-slash). */
 function resolve(pathname) {
   const clean = decodeURIComponent(pathname).replace(/\/+$/, "") || "/"
   const candidates =

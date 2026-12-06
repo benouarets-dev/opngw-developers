@@ -31,6 +31,18 @@ step "typecheck"
 pnpm typecheck
 step "build ($OPNGW_SITE: static export of $OPNGW_DOCS_DIR into $OUT)"
 NEXT_DIST_DIR="$OUT" pnpm build
+step "isolate pack"
+# What the Dockerfile packs for opngw (scripts/opngw-pack.mjs): the assets manifest, the
+# assets-only main module and the files the headers, redirects and /healthz come from.
+PACK="$(mktemp -d)"
+WRANGLER_ASSETS="{\"directory\":\"$OUT\",\"html_handling\":\"auto-trailing-slash\",\"not_found_handling\":\"404-page\"}" \
+  OPNGW_PACK_OUT="$PACK" node scripts/opngw-pack.mjs
+for file in worker/index.js opngw/assets.json opngw/assets/404.html opngw/assets/_headers \
+  opngw/assets/_redirects opngw/assets/healthz; do
+  [ -f "$PACK/$file" ] || { echo "missing in the pack: $file"; exit 1; }
+done
+node -e 'const a = require(process.argv[1]); if (!a.headers.includes("/_next/static/*") || !a.redirects.includes("/operators")) { console.error("missing: _headers or _redirects in assets.json"); process.exit(1) }' "$PACK/opngw/assets.json"
+rm -rf "$PACK"
 step "links"
 node scripts/check-links.mjs "$OUT"
 if command -v gitleaks >/dev/null 2>&1; then

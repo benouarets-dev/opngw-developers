@@ -1,0 +1,3 @@
+# The Operators area became Self-hosting (opngw-docs); keep old links working.
+/operators /self-hosting 301
+/operators/* /self-hosting/:splat 301

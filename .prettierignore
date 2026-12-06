@@ -8,3 +8,4 @@ pnpm-lock.yaml
 out/
 .next-*/
 hooks/
+scripts/opngw-pack.mjs

@@ -1,5 +1,10 @@
-# developers.opngw.com or strata.opngw.com as a container: build the static export, serve out/
-# with nginx. The build arg SITE picks the site (lib/site.ts) and the default content repository.
+# developers.opngw.com or strata.opngw.com as an opngw isolate: build the static export and pack
+# out/ as the assets of an assets-only Worker (scripts/opngw-pack.mjs, the pack step of opngw's
+# `wrangler` preset). The image is only a carrier, FROM scratch with /worker and /opngw: opngw's
+# runner copies both out and serves the files in workerd (html_handling auto-trailing-slash,
+# not_found_handling 404-page, public/_headers and public/_redirects). There is no web server in
+# the image and nothing to run. The build arg SITE picks the site (lib/site.ts) and the default
+# content repository.
 #
 #   docker build -t opngw-developers .                                  # docs from GitHub, main
 #   docker build --build-arg DOCS_REF=<sha> -t opngw-developers .
@@ -7,6 +12,9 @@
 #   docker build --build-arg SITE=strata -t opngw-strata-docs .         # opngw-strata, docs/
 #   docker build --build-arg SITE=strata \
 #     --build-context docs=../opngw-strata/docs -t opngw-strata-docs .  # local checkout
+#
+# To look at the export locally, build it without Docker (`pnpm build`, see README.md) or take
+# out/ from the build stage: `docker build --target build -t opngw-developers-build .`.
 #
 # The content comes from the `docs` build context when given (the content root, or a repository
 # root with the content in DOCS_SUBDIR), otherwise it is cloned by scripts/fetch-docs.sh.
@@ -37,8 +45,10 @@ RUN --mount=type=bind,from=docs,target=/docs-context \
     else scripts/fetch-docs.sh; fi
 ENV NEXT_TELEMETRY_DISABLED=1 OPNGW_DOCS_DIR=/app/.docs OPNGW_SITE=$SITE
 RUN pnpm build
+# The assets settings of the Worker, as `assets` in a wrangler.jsonc would set them.
+RUN WRANGLER_ASSETS='{"directory":"out","html_handling":"auto-trailing-slash","not_found_handling":"404-page"}' \
+    node scripts/opngw-pack.mjs
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/out /usr/share/nginx/html
-EXPOSE 8080
+FROM scratch
+COPY --from=build /out/worker /worker
+COPY --from=build /out/opngw /opngw

@@ -1,0 +1,18 @@
+# Response headers of developers.opngw.com and strata.opngw.com (opngw and Cloudflare assets: a
+# path pattern, then indented headers; `! Name` drops the default first).
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Hashed build assets never change.
+/_next/static/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# The liveness probe: a static file, never cached.
+/healthz
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
+  ! Cache-Control
+  Cache-Control: no-store

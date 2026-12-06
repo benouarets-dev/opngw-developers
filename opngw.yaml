@@ -1,19 +1,23 @@
 # developers.opngw.com and strata.opngw.com hosted on opngw (application manifest, format
 # version 1; guide: https://developers.opngw.com/developers/applications/manifest).
-# Two static sites from one Dockerfile: `web` builds the export of opngw-docs, `strata` the export
-# of the docs/ folder of opngw-strata (the build arg SITE picks the site, lib/site.ts); nginx serves both.
+# Two static sites from one Dockerfile, each an isolate serving its export as the assets of an
+# assets-only Worker: `web` builds the export of opngw-docs, `strata` the export of the docs/ folder
+# of opngw-strata (the build arg SITE picks the site, lib/site.ts). The image only carries the
+# packed files (/worker, /opngw); there is no container and no web server. Headers, redirects and
+# /healthz come from public/_headers, public/_redirects and public/healthz.
 version: 1
 name: opngw-developers
 
 components:
   web:
-    kind: application
+    kind: isolate
     build:
       context: .
       dockerfile: Dockerfile
-    port: 8080
-    health: { path: /healthz }
-    resources: { cpu: 100m, memory: 64Mi }
+    isolate:
+      main: index.js
+      compatibility_date: 2026-11-01
+    resources: { memory: 64Mi }
     routes:
       - host: developers.opngw.com
         access: { public: true }
@@ -21,7 +25,7 @@ components:
           - { key: ip, requests: 300, window_seconds: 60 }
 
   strata:
-    kind: application
+    kind: isolate
     build:
       context: .
       dockerfile: Dockerfile
@@ -30,9 +34,10 @@ components:
         DOCS_REPO: https://github.com/benouarets-dev/opngw-strata.git
         DOCS_SUBDIR: docs
         DOCS_REF: main
-    port: 8080
-    health: { path: /healthz }
-    resources: { cpu: 100m, memory: 64Mi }
+    isolate:
+      main: index.js
+      compatibility_date: 2026-11-01
+    resources: { memory: 64Mi }
     routes:
       - host: strata.opngw.com
         access: { public: true }

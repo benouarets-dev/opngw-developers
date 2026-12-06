@@ -1,0 +1,314 @@
+// Vendored from opngw (benouarets-dev/opngw, crates/opngw-core/src/manifest/wrangler-pack.mjs at
+// 67224046, AGPL-3.0-only): the pack step of opngw's `wrangler` build preset (ADR-0122 §4),
+// unchanged. The Dockerfile runs it after `pnpm build` without WRANGLER_MAIN, so Wrangler never
+// runs: it copies out/ to /out/opngw/assets with the manifest /out/opngw/assets.json (paths,
+// ETags, content types, the `assets` settings from WRANGLER_ASSETS, out/_headers and
+// out/_redirects) and writes the assets-only main module /out/worker/index.js. Refresh it from
+// opngw when its preset changes.
+// opngw-pack.mjs (opngw ADR-0122 §4): runs Wrangler's own dry-run deploy and packs its output
+// for an opngw isolate: the modules into <out>/worker (main module index.js), the static assets
+// and their manifest into <out>/opngw, D1 migrations into <out>/opngw/d1.json (<out>: /out).
+// Inputs (build arguments of the generated Dockerfile): WRANGLER_CONFIG (the file),
+// WRANGLER_MAIN, WRANGLER_ASSETS (the `assets` block as JSON), WRANGLER_D1 (JSON list of
+// {binding, dir, table}), OPNGW_ENVIRONMENT and WRANGLER_ENVS (comma list).
+// A cf CLI project (WRANGLER_CONFIG cloudflare.config.ts) is evaluated by its own build (the
+// Cloudflare Vite plugin writes the Wrangler configuration and the redirect to it): the
+// configuration Wrangler used goes to <out>/opngw/wrangler.json and, by the next step
+// (`--print-config`), in chunks into the build output (`opngw:config i/n <base64>`,
+// `opngw:config-sha256 <hex>`), from which the control plane translates the deployment's
+// bindings (ADR-0122 addendum 2026-12-05).
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+const fail = (code, message) => {
+  console.error(`opngw: ${code}: ${message} (https://developers.opngw.com/reference/wrangler#${code})`);
+  process.exit(1);
+};
+const json = (name, fallback) => {
+  const text = process.env[name] ?? "";
+  if (text === "") return fallback;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fail("invalid_config", `build argument ${name} is not JSON`);
+  }
+};
+
+// `--print-config` (the Dockerfile's step after the pack, with a build log of its own): prints
+// <out>/opngw/wrangler.json, if the pack wrote one, in chunks and exits.
+if (process.argv.includes("--print-config")) {
+  const file = path.join(process.env.OPNGW_PACK_OUT || "/out", "opngw", "wrangler.json");
+  if (fs.existsSync(file)) {
+    const text = fs.readFileSync(file, "utf8");
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    const CHUNK = 512;
+    const count = Math.ceil(encoded.length / CHUNK);
+    for (let i = 0; i < count; i++) {
+      console.log(`opngw:config ${i + 1}/${count} ${encoded.slice(i * CHUNK, (i + 1) * CHUNK)}`);
+    }
+    console.log(`opngw:config-sha256 ${crypto.createHash("sha256").update(text).digest("hex")}`);
+  }
+  process.exit(0);
+}
+
+const app = process.cwd();
+// OPNGW_PACK_OUT: `opngw dev` packs into its state directory (ADR-0124); the image build into /out.
+const OUT = process.env.OPNGW_PACK_OUT || "/out";
+const OUT_WORKER = path.join(OUT, "worker");
+const OUT_OPNGW = path.join(OUT, "opngw");
+fs.mkdirSync(OUT_WORKER, { recursive: true });
+fs.mkdirSync(OUT_OPNGW, { recursive: true });
+
+// The configuration Wrangler will use: a framework's redirected one, else the project's.
+let redirected = null;
+let redirectedDir = app;
+const redirect = path.join(app, ".wrangler", "deploy", "config.json");
+if (fs.existsSync(redirect)) {
+  const pointer = JSON.parse(fs.readFileSync(redirect, "utf8"));
+  const file = path.resolve(path.dirname(redirect), String(pointer.configPath ?? ""));
+  redirected = JSON.parse(fs.readFileSync(file, "utf8"));
+  redirectedDir = path.dirname(file);
+  console.log(`opngw: using the redirected configuration ${path.relative(app, file)}`);
+}
+// WRANGLER_DEFERRED=1: the configuration the build writes is the Worker's (a cf CLI project, or a
+// Wrangler file without main and assets that a framework build completes); it is printed for
+// the control plane's translation.
+const deferred =
+  (process.env.WRANGLER_CONFIG ?? "") === "cloudflare.config.ts" || process.env.WRANGLER_DEFERRED === "1";
+
+// The cf CLI's Build Output (v1): what a cloudflare.config.ts project's build writes instead of a
+// Wrangler configuration (.cloudflare/output/v1/workers/<worker>/worker.config.json with the
+// bundle and the assets next to it). It is read as the Wrangler configuration it stands for;
+// the bundle is already built, so Wrangler does not run.
+const BINDINGS = {
+  // type → [Wrangler key, how one binding of it reads]
+  d1: ["d1_databases", (b, c) => ({ binding: b, database_name: c.name ?? c.databaseName ?? b })],
+  kv: ["kv_namespaces", (b) => ({ binding: b })],
+  r2: ["r2_buckets", (b, c) => ({ binding: b, bucket_name: c.name ?? c.bucketName ?? b })],
+  queue: ["queues", (b, c) => ({ binding: b, queue: c.name ?? c.queue ?? b })],
+  hyperdrive: ["hyperdrive", (b) => ({ binding: b })],
+  durableObject: ["durable_objects", (b, c) => ({ name: b, class_name: c.className ?? c.class_name })],
+  workflow: ["workflows", (b, c) => ({ binding: b, name: c.name ?? b, class_name: c.className ?? c.class_name })],
+  worker: ["services", (b, c) => ({ binding: b, service: c.name ?? c.service ?? c.worker, ...(c.entrypoint ? { entrypoint: c.entrypoint } : {}) })],
+  service: ["services", (b, c) => ({ binding: b, service: c.name ?? c.service ?? c.worker, ...(c.entrypoint ? { entrypoint: c.entrypoint } : {}) })],
+  sendEmail: ["send_email", (b, c) => ({ name: b, ...c, type: undefined })],
+  analyticsEngine: ["analytics_engine_datasets", (b, c) => ({ binding: b, dataset: c.dataset ?? c.name ?? b })],
+  rateLimit: ["ratelimits", (b, c) => ({ name: b, namespace_id: c.namespaceId ?? c.namespace_id, simple: c.simple ?? { limit: c.limit, period: c.period } })],
+  secretsStoreSecret: ["secrets_store_secrets", (b, c) => ({ binding: b, store_id: c.storeId, secret_name: c.secretName ?? c.name })],
+  mtlsCertificate: ["mtls_certificates", (b, c) => ({ binding: b, certificate_id: c.certificateId ?? c.id })],
+  vectorize: ["vectorize", (b, c) => ({ binding: b, index_name: c.name ?? c.indexName })],
+};
+const SINGLE = { images: "images", versionMetadata: "version_metadata", ai: "ai", browser: "browser", media: "media" };
+function fromBuildOutput(dir) {
+  const workers = path.join(dir, "workers");
+  const names = fs.readdirSync(workers).filter((n) => fs.existsSync(path.join(workers, n, "worker.config.json")));
+  const name = names.includes("default") ? "default" : names.length === 1 ? names[0] : null;
+  if (!name) fail("cloudflare_config_ts", `the build output has ${names.length} Workers (${names.join(", ")}); opngw runs one per project`);
+  const workerDir = path.join(workers, name);
+  const c = JSON.parse(fs.readFileSync(path.join(workerDir, "worker.config.json"), "utf8"));
+  const config = {
+    name: c.name,
+    compatibility_date: c.compatibilityDate,
+    compatibility_flags: c.compatibilityFlags ?? [],
+    main: c.manifest?.mainModule ?? "index.js",
+  };
+  const vars = {};
+  const secrets = [];
+  for (const [binding, b] of Object.entries(c.env ?? {})) {
+    const type = b?.type;
+    if (type === "assets") {
+      config.assets = { ...(config.assets ?? {}), binding };
+    } else if (type === "text" || type === "json") {
+      vars[binding] = b.value;
+    } else if (type === "secret") {
+      secrets.push(binding);
+    } else if (SINGLE[type]) {
+      config[SINGLE[type]] = { binding };
+    } else if (BINDINGS[type]) {
+      const [key, read] = BINDINGS[type];
+      const entry = read(binding, b);
+      if (key === "queues") {
+        config.queues = config.queues ?? { producers: [] };
+        config.queues.producers.push(entry);
+      } else if (key === "durable_objects") {
+        config.durable_objects = config.durable_objects ?? { bindings: [] };
+        config.durable_objects.bindings.push(entry);
+      } else {
+        (config[key] = config[key] ?? []).push(entry);
+      }
+    } else {
+      fail("unsupported_binding", `${binding}: a binding of type ${type} in the build output has no opngw equivalent yet`);
+    }
+  }
+  if (Object.keys(vars).length > 0) config.vars = vars;
+  if (secrets.length > 0) config.secrets = { required: secrets };
+  const a = c.assets ?? {};
+  if (fs.existsSync(path.join(workerDir, "assets"))) {
+    config.assets = {
+      ...(config.assets ?? {}),
+      directory: "assets",
+      ...(a.htmlHandling ? { html_handling: a.htmlHandling } : {}),
+      ...(a.notFoundHandling ? { not_found_handling: a.notFoundHandling } : {}),
+      ...(a.runWorkerFirst !== undefined ? { run_worker_first: a.runWorkerFirst } : {}),
+    };
+  }
+  const crons = [];
+  for (const t of c.triggers ?? []) {
+    if (t?.type === "scheduled" && t.schedule) crons.push(t.schedule);
+    if (t?.type === "queue" && t.queue) {
+      config.queues = config.queues ?? { producers: [] };
+      (config.queues.consumers = config.queues.consumers ?? []).push({ queue: t.queue });
+    }
+  }
+  if (crons.length > 0) config.triggers = { crons };
+  const routes = (c.domains ?? []).map((d) => ({ pattern: typeof d === "string" ? d : d.domain ?? d.pattern, custom_domain: true }));
+  if (routes.length > 0) config.routes = routes;
+  // The modules as the build wrote them.
+  fs.cpSync(path.join(workerDir, "bundle"), OUT_WORKER, { recursive: true });
+  console.log(`opngw: using the cf Build Output ${path.relative(app, workerDir)}`);
+  return { config, dir: workerDir };
+}
+let built = false;
+const buildOutput = path.join(app, ".cloudflare", "output", "v1");
+if (deferred && !redirected && fs.existsSync(path.join(buildOutput, "workers"))) {
+  const found = fromBuildOutput(buildOutput);
+  redirected = found.config;
+  redirectedDir = found.dir;
+  built = true;
+}
+if (deferred && !redirected) {
+  fail(
+    (process.env.WRANGLER_CONFIG ?? "") === "cloudflare.config.ts" ? "cloudflare_config_ts" : "framework_config",
+    "the build wrote no configuration of the Worker: opngw takes it from the project's own build (the Cloudflare Vite plugin writes the cf Build Output, frameworks such as Nitro a Wrangler configuration with .wrangler/deploy/config.json); a project whose build writes neither needs main or assets in a wrangler.jsonc",
+  );
+}
+
+// Wrangler: the project's own, else a pinned major from npm.
+const local = path.join(app, "node_modules", ".bin", "wrangler");
+const [command, prefix] = fs.existsSync(local) ? [local, []] : ["npx", ["--yes", "wrangler@4"]];
+const args = [...prefix, "deploy", "--dry-run", "--outdir", OUT_WORKER];
+const environment = process.env.OPNGW_ENVIRONMENT ?? "";
+const environments = (process.env.WRANGLER_ENVS ?? "").split(",").filter(Boolean);
+if (!redirected) {
+  const config = process.env.WRANGLER_CONFIG ?? "";
+  if (config !== "") args.push("--config", config);
+  if (environment !== "" && environments.includes(environment)) args.push("--env", environment);
+}
+const main = redirected ? redirected.main : process.env.WRANGLER_MAIN;
+if (main && !built) {
+  execFileSync(command, args, {
+    stdio: "inherit",
+    // As `npm run deploy` would: the project's own tools (a custom build's esbuild) on PATH.
+    env: {
+      ...process.env,
+      PATH: `${path.join(app, "node_modules", ".bin")}:${process.env.PATH ?? ""}`,
+      WRANGLER_SEND_METRICS: "false",
+      CI: "1",
+    },
+  });
+}
+
+// Modules: drop source maps and notes, make index.js the main module.
+for (const name of fs.readdirSync(OUT_WORKER)) {
+  if (name.endsWith(".map") || name === "README.md") fs.rmSync(path.join(OUT_WORKER, name));
+}
+const index = path.join(OUT_WORKER, "index.js");
+const assetsBlock = redirected ? redirected.assets : json("WRANGLER_ASSETS", null);
+if (!main) {
+  if (!assetsBlock) fail("invalid_config", "the configuration has neither main nor assets");
+  fs.writeFileSync(index, "export default { fetch() { return new Response(null, { status: 404 }); } };\n");
+} else if (!fs.existsSync(index)) {
+  const stem = path.basename(String(main)).replace(/\.[^.]+$/, "");
+  const top = fs.readdirSync(OUT_WORKER).filter((n) => /\.m?js$/.test(n));
+  const found = [`${stem}.js`, `${stem}.mjs`].find((n) => top.includes(n)) ?? (top.length === 1 ? top[0] : null);
+  if (!found) fail("invalid_config", `Wrangler wrote no main module for ${main} (found ${top.join(", ") || "none"})`);
+  const spec = JSON.stringify(`./${found}`);
+  fs.writeFileSync(index, `export * from ${spec};\nexport { default } from ${spec};\n`);
+}
+const mainText = fs.readFileSync(index, "utf8");
+if (main && !/\bexport\b/.test(mainText) && /addEventListener\(\s*["']fetch["']/.test(mainText)) {
+  fail("service_worker_format", "the Worker uses the service-worker format; opngw runs ES modules (export default { fetch })");
+}
+
+// Static assets with their manifest (Cloudflare's limits: 20 000 files, 25 MiB each).
+const TYPES = {
+  html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
+  json: "application/json", map: "application/json", txt: "text/plain; charset=utf-8",
+  xml: "application/xml", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg",
+  jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif",
+  ico: "image/x-icon", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+  wasm: "application/wasm", pdf: "application/pdf", webmanifest: "application/manifest+json",
+  mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", csv: "text/csv",
+  md: "text/markdown; charset=utf-8", zip: "application/zip",
+};
+if (assetsBlock && assetsBlock.directory) {
+  const base = redirected ? redirectedDir : app;
+  const dir = path.resolve(base, assetsBlock.directory);
+  if (!fs.existsSync(dir)) fail("invalid_config", `assets.directory ${assetsBlock.directory} does not exist after the build`);
+  const files = {};
+  let count = 0;
+  const walk = (from, rel) => {
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      const abs = path.join(from, entry.name);
+      const key = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walk(abs, key);
+      else if (entry.isFile()) {
+        if (key === "/.assetsignore" || key === "/_worker.js") continue;
+        const bytes = fs.readFileSync(abs);
+        if (bytes.length > 25 << 20) fail("too_many", `asset ${key} is larger than 25 MiB`);
+        if (++count > 20000) fail("too_many", "more than 20 000 assets");
+        const ext = path.extname(entry.name).slice(1).toLowerCase();
+        files[key] = {
+          etag: crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 32),
+          type: TYPES[ext] ?? "application/octet-stream",
+          size: bytes.length,
+        };
+        const target = path.join(OUT_OPNGW, "assets", key);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(abs, target);
+      }
+    }
+  };
+  walk(dir, "");
+  const read = (name) => (files[name] ? fs.readFileSync(path.join(dir, name.slice(1)), "utf8") : "");
+  fs.writeFileSync(
+    path.join(OUT_OPNGW, "assets.json"),
+    JSON.stringify({
+      binding: assetsBlock.binding ?? null,
+      html_handling: assetsBlock.html_handling ?? "auto-trailing-slash",
+      not_found_handling: assetsBlock.not_found_handling ?? "none",
+      run_worker_first: assetsBlock.run_worker_first ?? false,
+      worker: Boolean(main),
+      headers: read("/_headers"),
+      redirects: read("/_redirects"),
+      files,
+    }),
+  );
+  console.log(`opngw: packed ${count} assets`);
+}
+
+// D1 migrations, applied by the runner's entry module before the first request (§5). A cf CLI
+// project's databases come from the configuration its build wrote.
+const d1 = deferred
+  ? (redirected.d1_databases ?? []).map((db) => ({ binding: db.binding, dir: db.migrations_dir, table: db.migrations_table }))
+  : json("WRANGLER_D1", []);
+const migrations = [];
+for (const db of d1) {
+  const near = deferred ? path.resolve(redirectedDir, db.dir ?? "migrations") : null;
+  const dir = near && fs.existsSync(near) ? near : path.resolve(app, db.dir ?? "migrations");
+  if (!fs.existsSync(dir)) continue;
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith(".sql")).sort();
+  migrations.push({
+    binding: db.binding,
+    table: db.table ?? "d1_migrations",
+    migrations: names.map((name) => ({ name, sql: fs.readFileSync(path.join(dir, name), "utf8") })),
+  });
+}
+if (migrations.length > 0) fs.writeFileSync(path.join(OUT_OPNGW, "d1.json"), JSON.stringify(migrations));
+// The configuration a cf CLI project's build wrote, for the control plane's translation
+// (printed by `--print-config`).
+if (deferred) fs.writeFileSync(path.join(OUT_OPNGW, "wrangler.json"), JSON.stringify(redirected));
+fs.writeFileSync(path.join(OUT_OPNGW, "packed"), "opngw ADR-0122\n");

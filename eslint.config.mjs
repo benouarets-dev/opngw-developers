@@ -39,5 +39,7 @@ export default defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored from opngw unchanged.
+    "scripts/opngw-pack.mjs",
   ]),
 ])

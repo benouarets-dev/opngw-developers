@@ -172,12 +172,14 @@ Setup:
 Previews need an environment with `pull_requests: true` in `opngw.yaml`; until then the action
 warns on pull requests and deploys nothing.
 
-## Container and hosting on opngw
+## Hosting on opngw
+
+Both sites run on opngw as isolates: each serves its static export as the assets of an
+assets-only Worker in workerd, with no container and no web server configuration.
 
 ```sh
 docker build --build-context docs=../opngw-docs -t opngw-developers .   # local content
 docker build --build-arg DOCS_REF=main -t opngw-developers .           # cloned content
-docker run --rm -p 8080:8080 opngw-developers
 
 docker build --build-arg SITE=strata --build-context docs=../opngw-strata/docs -t opngw-strata-docs .
 docker build --build-arg SITE=strata -t opngw-strata-docs .            # clones opngw-strata, docs/
@@ -188,12 +190,34 @@ site's repository), `DOCS_SUBDIR` (unset: the site's folder, `docs` for strata).
 `OPNGW_` prefix because opngw manifests reserve it. A `docs` build context is used when it holds a
 `toc.yml` at its root, or at `DOCS_SUBDIR` (a repository root with `--build-arg DOCS_SUBDIR=docs`).
 
-The image is nginx-unprivileged on port 8080 serving `out/` (`/healthz` answers `ok`).
-`opngw.yaml` is the application manifest for hosting both sites on opngw: two public `application`
+The image is only a carrier (`FROM scratch`, nothing runs in it): after `pnpm build`,
+[`scripts/opngw-pack.mjs`](scripts/opngw-pack.mjs) (the pack step of opngw's `wrangler` preset,
+vendored unchanged) writes `out/` to `/opngw/assets` with its manifest `/opngw/assets.json` and an
+assets-only main module to `/worker/index.js`. opngw's runner copies both out of the image and
+serves the files:
+
+| Behaviour | Where |
+| --- | --- |
+| `/developers/cli` answers with `developers/cli.html`, `/x/` with `x/index.html` | `html_handling: auto-trailing-slash` (Dockerfile, `WRANGLER_ASSETS`) |
+| Unknown paths get `404.html` with status 404 | `not_found_handling: 404-page` (same place) |
+| `/_next/static/*` cached as immutable; `X-Content-Type-Options` and `Referrer-Policy` everywhere | [`public/_headers`](public/_headers) |
+| `/operators/*` redirects to `/self-hosting/*` (301) | [`public/_redirects`](public/_redirects) |
+| `/healthz` answers `ok` (plain text, not cached) | [`public/healthz`](public/healthz) and `public/_headers` |
+
+To look at a build locally, use `pnpm build` and any static file server on `out/` (see
+[Build](#build)).
+
+`opngw.yaml` is the application manifest for hosting both sites on opngw: two public `isolate`
 components built from the same Dockerfile, `web` (route `developers.opngw.com`) and `strata`
 (`build.args` `SITE: strata` and the opngw-strata repository, route `strata.opngw.com`), with the
-same health check and rate limit; check it with `opngw app validate`. Nothing here creates DNS
-records.
+same rate limit. An isolate has no health check of its own: the runner watches the isolate host,
+and `/healthz` stays as a static file for external probes. Check the manifest with
+`opngw app validate`. Nothing here creates DNS records.
+
+The deploy workflow builds both images in GitHub Actions with the content pinned to the
+dispatching commit and deploys them by digest, so a content update always builds fresh content.
+A deployment that opngw builds itself from the connected repository works too, but BuildKit's
+cache keeps the content of an earlier build of the same commit of this repository.
 
 ## License
 

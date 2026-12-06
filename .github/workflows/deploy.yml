@@ -3,6 +3,7 @@
 # and GitHub OIDC (no stored opngw secret, ADR-0113 of opngw).
 #
 #   push to main, by hand   check, build both images, push them to GHCR, deploy production
+#                           (each image carries an isolate's packed export, see Dockerfile)
 #   repository_dispatch     the same, with the content commit in client_payload { ref, sha }:
 #                           `docs-updated` from opngw-docs, `strata-docs-updated` from opngw-strata
 #   pull request            check, both images as the pull request's preview, with a comment
