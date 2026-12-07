@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Clones the content repository at a ref for CI and container builds (preferred over a submodule:
 # the site builds whatever ref the docs repository asks for in its repository_dispatch).
 #
@@ -12,7 +12,7 @@
 # The target directory holds the content root (the subfolder's files when OPNGW_DOCS_SUBDIR is
 # set) plus the clone's .git, so `git -C <dir> rev-parse HEAD` names the built commit.
 # Prints the directory; build with `OPNGW_SITE=<site> OPNGW_DOCS_DIR=<dir> pnpm build`.
-set -euo pipefail
+set -eu
 
 SITE="${OPNGW_SITE:-developers}"
 case "$SITE" in
