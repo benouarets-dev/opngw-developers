@@ -17,7 +17,7 @@ components:
     isolate:
       main: index.js
       compatibility_date: 2026-11-01
-    resources: { memory: 64Mi }
+    resources: { memory: 128Mi }
     routes:
       - host: developers.opngw.com
         access: { public: true }
@@ -37,7 +37,7 @@ components:
     isolate:
       main: index.js
       compatibility_date: 2026-11-01
-    resources: { memory: 64Mi }
+    resources: { memory: 128Mi }
     routes:
       - host: strata.opngw.com
         access: { public: true }
