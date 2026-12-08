@@ -5,7 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-display: var(--font-schibsted);
+  --font-heading: var(--font-display);
+  --color-surface: var(--surface);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -51,82 +53,101 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* The opngw.com site theme, shared by Developers and Strata. */
 :root {
   --success: oklch(0.596 0.145 163.225);
   --warning: oklch(0.666 0.179 58.318);
   --info: oklch(0.546 0.245 262.881);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0px;
+  --background: oklch(0.996 0 0);
+  --surface: oklch(0.972 0 0);
+  --foreground: oklch(0.125 0 0);
+  /* Secondary text: 0.43 keeps >= 4.5:1 on --surface. */
+  --muted-foreground: oklch(0.43 0 0);
+  --border: oklch(0.892 0 0);
+  --input: oklch(0.82 0 0);
+  --ring: oklch(0.44 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.125 0 0);
+  --primary-foreground: oklch(0.992 0 0);
+  --secondary: oklch(0.952 0 0);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.952 0 0);
+  --accent: oklch(0.952 0 0);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.48 0 0);
+  --grid-line: oklch(0 0 0 / 0.055);
+  --hero-glow: oklch(0 0 0 / 0.045);
 }
 
 .dark {
   --success: oklch(0.696 0.17 162.48);
   --warning: oklch(0.769 0.188 70.08);
   --info: oklch(0.707 0.165 254.624);
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --background: oklch(0.1 0 0);
+  --surface: oklch(0.136 0 0);
+  --foreground: oklch(0.978 0 0);
+  --muted-foreground: oklch(0.715 0 0);
+  --border: oklch(1 0 0 / 0.105);
+  --input: oklch(1 0 0 / 0.18);
+  --ring: oklch(0.75 0 0);
+  --card: oklch(0.128 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.155 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.978 0 0);
+  --primary-foreground: oklch(0.105 0 0);
+  --secondary: oklch(0.19 0 0);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.188 0 0);
+  --accent: oklch(0.2 0 0);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.75 0 0);
+  --grid-line: oklch(1 0 0 / 0.06);
+  --hero-glow: oklch(1 0 0 / 0.065);
 }
 
 @layer base {
+  :is(h1, h2, h3) {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -242,4 +263,76 @@
 }
 .mermaid-diagram svg text {
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Shared outer gutter so header, every page rail, and footer align to the exact pixel. */
+@utility site-gutter {
+  padding-inline: 0;
+  @media (width >= 40rem) {
+    padding-inline: 1rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 1.5rem;
+  }
+}
+
+/* Sharp architectural inner rail container (aligned edge-to-edge from header to footer). */
+@utility rail-frame {
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+  @media (width >= 40rem) {
+    border-inline: 1px solid var(--border);
+  }
+}
+
+.bg-arch-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 52px 52px;
+}
+
+.bg-hero-glow {
+  background-image: radial-gradient(
+    ellipse 64% 54% at 50% 0%,
+    var(--hero-glow),
+    transparent 74%
+  );
+}
+
+.mask-radial-fade {
+  mask-image: radial-gradient(
+    ellipse 84% 78% at 50% 0%,
+    black 28%,
+    transparent 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 84% 78% at 50% 0%,
+    black 28%,
+    transparent 100%
+  );
+}
+
+/* Mark where the outer rails meet the footer. */
+@media (width >= 40rem) {
+  .rail-crosshairs::before,
+  .rail-crosshairs::after {
+    position: absolute;
+    top: -6px;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+    color: color-mix(in oklch, var(--foreground) 45%, transparent);
+    background:
+      linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat,
+      linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
+    content: "";
+  }
+  .rail-crosshairs::before {
+    left: -6px;
+  }
+  .rail-crosshairs::after {
+    right: -6px;
+  }
 }

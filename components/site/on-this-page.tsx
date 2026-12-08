@@ -33,7 +33,10 @@ export function OnThisPage({ headings }: { headings: Heading[] }) {
       aria-labelledby="on-this-page"
       className="flex flex-col gap-2 text-sm"
     >
-      <h2 id="on-this-page" className="font-medium">
+      <h2
+        id="on-this-page"
+        className="font-mono text-xs font-medium tracking-wider uppercase"
+      >
         On this page
       </h2>
       <ul className="flex flex-col gap-1.5">

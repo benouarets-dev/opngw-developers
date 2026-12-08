@@ -17,11 +17,12 @@ export function SiteHeader() {
     name: area.name,
     slug: area.slug,
     href: area.href,
+    description: area.description,
     sections: sectionsOf(area),
   }))
   return (
-    <header className="sticky top-0 z-40 w-full border-b bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/60">
-      <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-2 px-4 md:gap-4 md:px-6">
+    <header className="sticky top-0 z-40 border-b bg-background/85 site-gutter backdrop-blur-md supports-backdrop-filter:bg-background/80">
+      <div className="rail-frame flex h-14 items-center gap-2 px-3 sm:px-6 md:gap-4 lg:px-8">
         <MobileNav
           areas={areas}
           wordmark={site.wordmark}
@@ -29,10 +30,10 @@ export function SiteHeader() {
         />
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex shrink-0 items-center gap-2 font-display text-[1.0625rem] font-semibold tracking-[-0.02em]"
         >
-          <Mark />
-          <span className="font-semibold tracking-tight">
+          <Mark className="h-[19px]" />
+          <span>
             {site.wordmark.strong}{" "}
             <span className="font-normal text-muted-foreground">
               {site.wordmark.muted}
@@ -45,14 +46,14 @@ export function SiteHeader() {
         {site.headerLinks.length > 0 && (
           <nav
             aria-label="Related sites"
-            className="hidden shrink-0 items-center gap-1 border-l pl-2 md:flex md:pl-4"
+            className="hidden shrink-0 items-center gap-1 border-l pl-2 lg:flex"
           >
             {site.headerLinks.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 title={link.description}
-                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="inline-flex h-8 items-center gap-1 px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
               >
                 {link.label}
                 <ArrowUpRightIcon
@@ -63,8 +64,14 @@ export function SiteHeader() {
             ))}
           </nav>
         )}
-        <div className="ml-auto flex items-center gap-1">
-          <Search />
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Search
+            areas={areas.map(({ name, href, description }) => ({
+              name,
+              href,
+              description,
+            }))}
+          />
           <Button
             variant="ghost"
             size="icon"

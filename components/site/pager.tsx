@@ -40,10 +40,7 @@ function PagerCard({
 export function Pager({ prev, next }: { prev?: PagerLink; next?: PagerLink }) {
   if (!prev && !next) return null
   return (
-    <nav
-      aria-label="Previous and next page"
-      className="flex gap-4 border-t pt-6"
-    >
+    <nav aria-label="Previous and next page" className="flex gap-4">
       {prev ? (
         <PagerCard link={prev} direction="prev" />
       ) : (

@@ -1,7 +1,15 @@
 "use client"
 
+import { Command as CommandPrimitive } from "cmdk"
 import type MiniSearch from "minisearch"
-import { FileTextIcon, HashIcon, SearchIcon } from "lucide-react"
+import {
+  BookOpenIcon,
+  CornerDownLeftIcon,
+  FileTextIcon,
+  HashIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useCallback, useState } from "react"
 
@@ -11,14 +19,13 @@ import {
   CommandDialog,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import type { SearchDoc } from "@/lib/search"
 
 type Result = SearchDoc & { score: number }
+type QuickArea = { name: string; href: string; description: string }
 
 let indexPromise: Promise<MiniSearch<SearchDoc>> | undefined
 
@@ -39,7 +46,7 @@ function loadIndex() {
 }
 
 /** ⌘K / Ctrl+K search over titles, headings and descriptions. */
-export function Search() {
+export function Search({ areas = [] }: { areas?: QuickArea[] }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState<MiniSearch<SearchDoc> | undefined>(
@@ -52,6 +59,8 @@ export function Search() {
     setOpen(value)
     if (value) {
       loadIndex().then(setIndex, () => setFailed(true))
+    } else {
+      setQuery("")
     }
   }, [])
 
@@ -65,7 +74,15 @@ export function Search() {
           (event.metaKey || event.ctrlKey)
         ) {
           event.preventDefault()
-          openDialog(true)
+          setOpen((current) => {
+            const next = !current
+            if (next) {
+              loadIndex().then(setIndex, () => setFailed(true))
+            } else {
+              setQuery("")
+            }
+            return next
+          })
         } else if (event.key === "/" && !isTyping(event.target)) {
           event.preventDefault()
           openDialog(true)
@@ -77,9 +94,10 @@ export function Search() {
     [openDialog]
   )
 
+  const trimmed = query.trim()
   const results: Result[] =
-    index && query.trim()
-      ? (index.search(query) as unknown as Result[]).slice(0, 20)
+    index && trimmed
+      ? (index.search(trimmed) as unknown as Result[]).slice(0, 20)
       : []
 
   return (
@@ -90,39 +108,97 @@ export function Search() {
         onClick={() => openDialog(true)}
         aria-label="Search documentation"
         aria-keyshortcuts="Meta+K Control+K"
-        className="h-8 w-8 justify-start gap-2 px-0 font-normal text-muted-foreground max-sm:justify-center sm:w-52 sm:px-2.5 lg:w-64"
+        className="h-8 w-8 justify-start gap-2 border bg-surface/60 px-0 font-normal text-muted-foreground shadow-none transition-colors hover:border-foreground/30 hover:bg-surface hover:text-foreground max-sm:justify-center sm:w-48 sm:px-2.5 xl:w-52"
       >
-        <SearchIcon />
-        <span className="hidden sm:inline">Search docs…</span>
-        <KbdGroup className="ml-auto hidden sm:flex">
-          <Kbd>⌘</Kbd>
-          <Kbd>K</Kbd>
-        </KbdGroup>
+        <SearchIcon className="size-3.5 shrink-0 opacity-70" />
+        <span className="hidden text-[0.8125rem] sm:inline">Search docs…</span>
+        <kbd className="pointer-events-none ml-auto hidden h-5 shrink-0 items-center border bg-background px-1.5 font-mono text-[0.6875rem] font-medium text-muted-foreground select-none sm:inline-flex">
+          ⌘K
+        </kbd>
       </Button>
       <CommandDialog
         open={open}
         onOpenChange={openDialog}
         title="Search documentation"
         description="Search page titles, headings and descriptions."
+        className="top-[14vh] rounded-none! border bg-background p-0 shadow-[var(--shadow-panel)] ring-0 sm:max-w-xl"
       >
-        <Command shouldFilter={false}>
-          <CommandInput
-            placeholder="Search docs…"
-            value={query}
-            onValueChange={setQuery}
-          />
-          <CommandList className="max-h-96">
-            {query.trim() && (
-              <CommandEmpty>
+        <Command
+          shouldFilter={false}
+          className="rounded-none! bg-background p-0 text-foreground"
+        >
+          <div className="flex h-12 items-center gap-2.5 border-b px-4">
+            <SearchIcon
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <CommandPrimitive.Input
+              placeholder="Search documentation…"
+              value={query}
+              onValueChange={setQuery}
+              className="h-full w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            ) : (
+              <kbd className="pointer-events-none hidden h-5 shrink-0 items-center border bg-surface px-1.5 font-mono text-[0.6875rem] text-muted-foreground select-none sm:inline-flex">
+                ESC
+              </kbd>
+            )}
+          </div>
+          <CommandList className="max-h-[min(26rem,55vh)] p-1.5">
+            {!trimmed && areas.length > 0 && (
+              <CommandGroup
+                heading="Sections"
+                className="p-1 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:font-mono **:[[cmdk-group-heading]]:text-[0.6875rem] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:tracking-wider **:[[cmdk-group-heading]]:text-muted-foreground **:[[cmdk-group-heading]]:uppercase"
+              >
+                {areas.map((area) => (
+                  <CommandItem
+                    key={area.href}
+                    value={area.href}
+                    onSelect={() => {
+                      openDialog(false)
+                      router.push(area.href)
+                    }}
+                    className="items-center gap-3 rounded-none! px-2.5 py-2 data-selected:bg-surface [&>svg:last-child]:hidden"
+                  >
+                    <BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate font-medium">{area.name}</span>
+                      {area.description && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {area.description}
+                        </span>
+                      )}
+                    </div>
+                    <span className="ml-auto shrink-0 text-muted-foreground opacity-0 transition-opacity group-data-selected/command-item:opacity-70">
+                      <CornerDownLeftIcon aria-hidden className="size-3.5" />
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {trimmed && (
+              <CommandEmpty className="py-10 text-center text-sm text-muted-foreground">
                 {failed
                   ? "The search index could not be loaded."
                   : index
-                    ? "No results."
-                    : "Loading…"}
+                    ? `No results for “${trimmed}”.`
+                    : "Loading search index…"}
               </CommandEmpty>
             )}
-            {results.length > 0 && (
-              <CommandGroup heading="Results">
+            {trimmed && results.length > 0 && (
+              <CommandGroup
+                heading="Results"
+                className="p-1 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:font-mono **:[[cmdk-group-heading]]:text-[0.6875rem] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:tracking-wider **:[[cmdk-group-heading]]:text-muted-foreground **:[[cmdk-group-heading]]:uppercase"
+              >
                 {results.map((r) => (
                   <CommandItem
                     key={r.id}
@@ -131,26 +207,58 @@ export function Search() {
                       openDialog(false)
                       router.push(r.url)
                     }}
-                    className="items-start"
+                    className="items-center gap-3 rounded-none! px-2.5 py-2 data-selected:bg-surface [&>svg:last-child]:hidden"
                   >
                     {r.heading ? (
-                      <HashIcon className="mt-0.5 text-muted-foreground" />
+                      <HashIcon className="size-4 shrink-0 text-muted-foreground" />
                     ) : (
-                      <FileTextIcon className="mt-0.5 text-muted-foreground" />
+                      <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
                     )}
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate">{r.heading || r.title}</span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate font-medium">
+                        {r.heading || r.title}
+                      </span>
                       <span className="truncate text-xs text-muted-foreground">
                         {r.heading
                           ? `${r.area} › ${r.title}`
                           : r.description || r.area}
                       </span>
                     </div>
+                    <span className="ml-auto shrink-0 text-muted-foreground opacity-0 transition-opacity group-data-selected/command-item:opacity-70">
+                      <CornerDownLeftIcon aria-hidden className="size-3.5" />
+                    </span>
                   </CommandItem>
                 ))}
               </CommandGroup>
             )}
           </CommandList>
+          <div className="flex items-center justify-between border-t bg-surface/50 px-4 py-2 font-mono text-[0.6875rem] text-muted-foreground">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="border bg-background px-1 py-0.5 text-[0.625rem]">
+                  ↑↓
+                </kbd>
+                Navigate
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="border bg-background px-1 py-0.5 text-[0.625rem]">
+                  ↵
+                </kbd>
+                Open
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="border bg-background px-1 py-0.5 text-[0.625rem]">
+                  Esc
+                </kbd>
+                Close
+              </span>
+            </div>
+            <span className="hidden sm:inline">
+              {trimmed && index
+                ? `${results.length} ${results.length === 1 ? "result" : "results"}`
+                : "Press / to search"}
+            </span>
+          </div>
         </Command>
       </CommandDialog>
     </>

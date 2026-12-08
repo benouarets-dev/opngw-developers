@@ -24,63 +24,80 @@ const ICONS: Record<string, LucideIcon> = {
 export default function Home() {
   const { areas } = getContent()
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 py-14 md:px-6 md:py-20">
-      <header className="flex max-w-2xl flex-col gap-4">
-        <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">
-          {site.host}
-        </p>
-        <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
-          {site.title}
-        </h1>
-        <p className="text-lg text-pretty text-muted-foreground">{site.lead}</p>
+    <main className="flex flex-col">
+      <header className="relative overflow-hidden border-b">
+        <div
+          aria-hidden
+          className="bg-arch-grid mask-radial-fade pointer-events-none absolute inset-0"
+        />
+        <div
+          aria-hidden
+          className="bg-hero-glow pointer-events-none absolute inset-0"
+        />
+        <div className="relative flex flex-col items-center gap-6 px-5 py-16 text-center sm:px-8 sm:py-24 lg:py-28">
+          <p className="border bg-background/90 px-3 py-1 font-mono text-xs text-muted-foreground">
+            {site.host}
+          </p>
+          <h1 className="max-w-4xl text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.048em] sm:text-6xl lg:text-7xl">
+            {site.title}
+          </h1>
+          <p className="max-w-2xl text-base leading-relaxed text-pretty text-muted-foreground sm:text-lg">
+            {site.lead}
+          </p>
+        </div>
       </header>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {areas.map((area) => {
-          const Icon = ICONS[area.slug] ?? BookOpenIcon
-          return (
-            <li key={area.slug}>
-              <Link
-                href={area.href}
-                className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="flex size-9 items-center justify-center rounded-lg border bg-background">
-                  <Icon className="size-4" aria-hidden />
-                </span>
-                <span className="flex items-center gap-1.5 font-medium">
-                  {area.name}
-                  <ArrowRightIcon
-                    aria-hidden
-                    className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
-                  />
-                </span>
-                <span className="text-sm text-pretty text-muted-foreground">
-                  {area.description}
-                </span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-      {site.headerLinks.length > 0 && (
-        <ul className="flex flex-col gap-3" aria-label="Related sites">
-          {site.headerLinks.map((link) => (
-            <li key={link.href}>
-              <a
-                href={link.href}
-                className="group flex flex-col gap-1 rounded-xl border border-dashed p-5 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-              >
-                <span className="flex items-center gap-1.5 font-medium">
-                  {link.label}
-                  <ArrowUpRightIcon aria-hidden className="size-4" />
-                </span>
-                <span className="text-sm text-pretty text-muted-foreground">
-                  {link.description}
-                </span>
-              </a>
-            </li>
-          ))}
+      <div className="flex flex-col gap-8 px-5 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <ul
+          aria-label="Documentation sections"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {areas.map((area) => {
+            const Icon = ICONS[area.slug] ?? BookOpenIcon
+            return (
+              <li key={area.slug}>
+                <Link
+                  href={area.href}
+                  className="group flex h-full flex-col gap-4 border bg-card p-5 transition-colors hover:border-foreground/35 hover:bg-surface"
+                >
+                  <span className="flex size-9 items-center justify-center border bg-surface">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <span className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
+                    {area.name}
+                    <ArrowRightIcon
+                      aria-hidden
+                      className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                    />
+                  </span>
+                  <span className="text-sm leading-relaxed text-pretty text-muted-foreground">
+                    {area.description}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
         </ul>
-      )}
+        {site.headerLinks.length > 0 && (
+          <ul className="flex flex-col gap-3" aria-label="Related sites">
+            {site.headerLinks.map((link) => (
+              <li key={link.href}>
+                <a
+                  href={link.href}
+                  className="flex flex-col gap-2 border bg-surface/50 p-5 transition-colors hover:border-foreground/35 hover:bg-surface sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                >
+                  <span className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
+                    {link.label}
+                    <ArrowUpRightIcon aria-hidden className="size-4" />
+                  </span>
+                  <span className="text-sm leading-relaxed text-pretty text-muted-foreground">
+                    {link.description}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </main>
   )
 }

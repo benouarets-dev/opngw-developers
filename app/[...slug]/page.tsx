@@ -81,14 +81,14 @@ export default async function DocPage({ params }: Props) {
   ]
 
   return (
-    <SidebarProvider className="mx-auto min-h-0 max-w-screen-2xl items-start">
+    <SidebarProvider className="min-h-0 items-start">
       {area && (
         <DocsSidebar sections={sectionsOf(area)} label={`${area.name} pages`} />
       )}
       <main className="flex min-w-0 flex-1">
-        <div className="flex min-w-0 flex-1 gap-10 px-4 py-8 md:px-8 lg:py-10 xl:gap-14">
+        <div className="flex min-w-0 flex-1 gap-8 px-5 py-8 sm:px-6 lg:px-8 lg:py-12">
           <article className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8">
-            <header className="flex flex-col gap-3">
+            <header className="flex flex-col gap-4">
               {crumbs.length > 0 && (
                 <nav aria-label="Breadcrumb">
                   <ol className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
@@ -112,7 +112,7 @@ export default async function DocPage({ params }: Props) {
                   </ol>
                 </nav>
               )}
-              <h1 className="text-3xl font-semibold tracking-tight text-balance">
+              <h1 className="text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">
                 {page.meta.title}
               </h1>
               {page.meta.description && (
@@ -154,7 +154,7 @@ export default async function DocPage({ params }: Props) {
             </div>
             <Pager prev={prev} next={next} />
           </article>
-          <aside className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-56 shrink-0 self-start overflow-y-auto py-2 xl:block">
+          <aside className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-40 shrink-0 self-start overflow-y-auto py-2 xl:block">
             <OnThisPage headings={headings} />
           </aside>
         </div>

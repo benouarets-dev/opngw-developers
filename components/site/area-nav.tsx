@@ -17,7 +17,7 @@ export function AreaNav({
   return (
     <nav
       aria-label="Areas"
-      className="no-scrollbar hidden items-center gap-1 overflow-x-auto md:flex"
+      className="no-scrollbar hidden items-center gap-1 overflow-x-auto lg:flex"
     >
       {areas.map((area) => {
         const active =
@@ -28,7 +28,7 @@ export function AreaNav({
             href={area.href}
             aria-current={active ? "true" : undefined}
             className={cn(
-              "rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+              "inline-flex h-8 items-center px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-offset-[-2px]",
               active && "bg-accent font-medium text-foreground"
             )}
           >
